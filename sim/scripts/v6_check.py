@@ -9,6 +9,7 @@ exit 0 whatever the part did, and a part that stopped early is still finalized a
     python scripts/v6_check.py videos krish5831/<name> krish5831/<name>_old krish5831/<name>_new \
         --out ../outputs/videos/review_<name>                                         # five videos for K7's look
     python scripts/v6_check.py videos ... --out ../outputs/videos/review_<name> --episodes 953 1200   # these two
+    python scripts/v6_check.py table krish5831/<name> krish5831/<name>_old krish5831/<name>_new   # episode table
 
 (from sim/, env lerobot-mj4; reads only, apart from the sheets and videos it is asked for. The prefixes are
 merge_parts.py's. First run 2026-11-27 on dataset v6's trial: both parts and the merge pass, notes section 28.
@@ -35,6 +36,11 @@ sheet: for a re-made cut, a recorded cut, a recorded noisy cut and a nothing-rip
 videos: the five review videos K7 looks at before a training (same arguments as sheet; replaces review_videos.py,
   which is dataset v5's: two cameras, every part 25 episodes). With --episodes: those episodes of the merge instead
   (K7 2026-11-28: "let me see some of the episodes"; first used for episode 953, the truss that knocks the post).
+table: writes seed_plan_v6/episodes.jsonl, one line per episode of the merge: its number, scene (seed), part and
+  number in the part, kind, frames. ⚠️ Written from the part folders and their logs, which are deleted once the
+  dataset is on the Hub (K7 2026-11-28); from then on sheet and videos read this table instead (the merge itself
+  comes back from the Hub). Written 2026-11-28 for the 1,398-episode merge, after episode 953 was taken out
+  (scripts/v6_drop_episode.py): every number behind 953 is one lower than in notes written before.
 """
 import argparse
 import collections
@@ -54,8 +60,11 @@ sys.path.insert(0, str(HERE / "whatif"))
 CAMS = ("high", "low", "claw")      # cameras.RIG_CAMERAS["trio"]
 LOG_DIR = pathlib.Path.home() / ".cache" / "blush_sim" / "truss"     # generate_truss.LOG_DIR
 FPS = 30                            # the dataset's frame rate (expert.FPS, config/hardware.env)
-WHOLE = 799 + 600                   # episodes of the whole dataset v6: v5's 800 less episode 353, + 600 new
-#                                     (K7 2026-11-26)
+REMADE = 799                        # v5's 800 less episode 353, which does not rebuild on MuJoCo 4.0.1
+RECORDED = 599                      # the 600 new ones (K7 2026-11-26) less the one K7 had taken out on 2026-11-28
+#                                     (seed 10100475, the truss that knocks the camera post; v6_drop_episode.py)
+WHOLE = REMADE + RECORDED           # episodes of the whole dataset v6
+TABLE = HERE / "seed_plan_v6" / "episodes.jsonl"    # which episode of the merge is which scene (mode `table`)
 ONLY_RECORDING = ("recording differs from the dry run", "recording picked another truss")   # generate_truss.py's
 #                                     two refusals that a dry rehearsal cannot show
 
@@ -220,7 +229,7 @@ def parts(a):
         print(f"{p}: not finalized (still being written, or killed before its finalize): skipped")
     R = [one_part(p, a.plan_dir, J) for p in P if p not in skipped]
     print()
-    for kind, n_all in (("re-made", 799), ("recorded", 600)):       # WHOLE's two halves
+    for kind, n_all in (("re-made", REMADE), ("recorded", RECORDED)):       # WHOLE's two halves
         K = [r for r in R if r["kind"] == kind]
         if K:
             eps, mp4 = sum(r["eps"] for r in K), sum(r["mp4"] for r in K)
@@ -229,8 +238,8 @@ def parts(a):
     if {r["kind"] for r in R} == {"re-made", "recorded"}:
         per = {k: sum(r["mp4"] for r in R if r["kind"] == k) / sum(r["eps"] for r in R if r["kind"] == k)
                for k in ("re-made", "recorded")}
-        print(f"whole dataset at these sizes: {(per['re-made'] * 799 + per['recorded'] * 600) / 1e9:.1f} GB of video "
-              f"for {WHOLE} episodes")
+        print(f"whole dataset at these sizes: {(per['re-made'] * REMADE + per['recorded'] * RECORDED) / 1e9:.1f} GB "
+              f"of video for {WHOLE} episodes")
     cells = sum((r["cells"] for r in R if "cells" in r), collections.Counter())
     if cells:
         print("recorded per zone:", dict(sorted(cells.items())))
@@ -276,17 +285,58 @@ def merged(a):
 def episodes_of(prefixes):
     """Every episode of a merge of these parts: its number in the merge and what it is, from the parts' logs.
     ⚠️ Not 25 x part + local number (review_videos.py, dataset v5): a part can be short (the re-made part of v5
-    episode 353 has 24, a recorded part can end short and is topped up by a later one)."""
+    episode 353 has 24, a recorded part can end short and is topped up by a later one).
+    Once the part folders are deleted (after the upload) this is the table mode `table` wrote from them.
+    `noisy` is only known for the recorded episodes (a re-made part's log does not carry v5's noise)."""
+    P = parts_of(prefixes)
+    if not P:
+        if not TABLE.exists():
+            sys.exit(f"no part folders for {prefixes} and no {TABLE}")
+        return [json.loads(x) for x in open(TABLE) if x.strip()]
     off, E = 0, []
-    for p in parts_of(prefixes):
+    for p in P:
         _, rows = log_rows(p)
         for r in rows:
             if r.get("kept") and "episode_index" in r:
                 E.append(dict(e=off + r["episode_index"], seed=r["seed"], hold=bool(r.get("hold")),
                               old="from_merged" in r, noisy="noise" in r and not r.get("hold"),
-                              what=f"v5 episode {r['from_merged']}" if "from_merged" in r else "new"))
+                              what=f"v5 episode {r['from_merged']}" if "from_merged" in r else "new",
+                              part=p.split("_v6_")[-1], k=r["episode_index"], cell=r.get("cell"),
+                              target=r.get("target")))
         off += info(home() / p)["total_episodes"]
     return E
+
+
+def table(a):
+    """seed_plan_v6/episodes.jsonl from the parts' logs, checked against the merge before it is written: every
+    episode there once, and the cue numbers of each episode's first frame = its log row's."""
+    root, P = home() / a.out, parts_of(a.prefixes)
+    if not P:
+        sys.exit("the part folders are gone: the table can only be written while they exist")
+    E = sorted(episodes_of(a.prefixes), key=lambda x: x["e"])
+    env, off = {}, 0
+    for p in P:
+        for r in log_rows(p)[1]:
+            if r.get("kept") and "episode_index" in r:
+                env[off + r["episode_index"]] = r["env"]
+        off += info(home() / p)["total_episodes"]
+    M = numbers(root)
+    first = M[M["frame_index"] == 0].set_index("episode_index")
+    length = M.groupby("episode_index").size()
+    bad = [x["e"] for x in E if x["e"] not in first.index
+           or not np.allclose(np.asarray(first.loc[x["e"], "observation.environment_state"], float), env[x["e"]],
+                              atol=1e-4)]
+    n = info(root)["total_episodes"]
+    if [x["e"] for x in E] != list(range(n)) or bad:
+        print(f"⚠️ the logs give {len(E)} episodes, the merge has {n}; cue numbers differ in {bad[:10]}: no table "
+              f"written")
+        return 1
+    with open(TABLE, "w") as f:
+        for x in E:
+            f.write(json.dumps({**x, "frames": int(length[x["e"]])}) + "\n")
+    print(f"{TABLE}: {len(E)} episodes ({sum(x['old'] for x in E)} re-made, {sum(not x['old'] for x in E)} recorded; "
+          f"{sum(x['hold'] for x in E)} nothing-ripe), {int(length.sum())} frames")
+    return 0
 
 
 def sheet(a):
@@ -378,13 +428,13 @@ if __name__ == "__main__":
     s = sub.add_parser("parts")
     s.add_argument("prefixes", nargs="+", help="repo id prefixes of the parts, as for merge_parts.py")
     s.add_argument("--plan-dir", default=str(HERE / "seed_plan_v6"), help="the recorded parts' seed plans (pNN.jsonl)")
-    for mode in ("merged", "sheet", "videos"):
+    for mode in ("merged", "sheet", "videos", "table"):
         s = sub.add_parser(mode)
         s.add_argument("out", help="the merged repo id")
         s.add_argument("prefixes", nargs="+", help="the prefixes it was merged from, in merge_parts.py's order")
-        if mode != "merged":
+        if mode in ("sheet", "videos"):
             s.add_argument("--out", dest="out_dir", required=True, help="a folder for the PNG sheets / the mp4 files")
         if mode == "videos":
             s.add_argument("--episodes", type=int, nargs="+", help="these episodes of the merge, not the five kinds")
     a = ap.parse_args()
-    sys.exit({"parts": parts, "merged": merged, "sheet": sheet, "videos": videos}[a.mode](a))
+    sys.exit({"parts": parts, "merged": merged, "sheet": sheet, "videos": videos, "table": table}[a.mode](a))

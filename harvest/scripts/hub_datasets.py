@@ -15,6 +15,9 @@ also put them on the hub and then delete locally and also keep a strict and good
     python hub_datasets.py run         rename / upload, then verify every file by size + hash
     python hub_datasets.py verify      verify only (local copies that still exist)
     python hub_datasets.py run NAME..  only these (old names)
+    python hub_datasets.py upload NAME..   a BIG dataset in resumable steps (upload_large_folder: after a break,
+                                       the same line carries on), then card, tag and the same verify.
+                                       First used 2026-11-28 for blush_sim_teacher_v6 (51 GB)
 Deletes nothing: local copies go only after "VERIFIED" for that dataset, by hand.
 """
 import hashlib
@@ -66,6 +69,19 @@ MAP = [
      "Teacher v5 passes 163/200 untouched gate scenes (82 %); only passing episodes are kept. Merged from 32 parts "
      "of 25 (merge_parts.py, 2026-11-19); seeds 10000000 + 1000 P + k, P = 0..31. replay_check.py: 5/5 clean "
      "episodes reproduce, 5/5 noisy ones pass on their labels"),
+    ("blush_sim_teacher_v6", "blush_sim_teacher_v6",
+     "B.L.U.S.H: dataset v6, 1398 teacher-v5 episodes in the crate world (crate 23x28 cm) with THREE cameras (rig "
+     "trio: high, low, claw; 640x480, 30 fps), 1274 cuts + 124 holds, 664809 frames. 799 are dataset v5's episodes "
+     "with their pictures made again from the logged simulator states (remake_pictures.py; v5 episode 353 does not "
+     "rebuild on MuJoCo 4.0.1 and is left out), joint readings and commands equal to v5's bit for bit. 599 are new "
+     "(generate_truss.py --teacher --no-dr --no-yolo --rig trio --layout-rig base --world crate23 "
+     "--start-jitter-deg 3 --noise-share 0.5 --retries 6, the seed plans of sim/seed_plan_v6 from seeds "
+     "10100000-10104499, MuJoCo 4.0.1), chosen so that old + new are level over where the truss hangs. Pictures are "
+     "stored one frame at a time (H.264, g 1, qp 23, sim/picture_store.py) and the dataset carries a gate file "
+     "(meta/picture_gate.jsonl: fingerprints of frames 0 and 30 of every episode and camera, as the recorder's "
+     "encoder stored them). Merged from 57 parts (merge_parts.py, 2026-11-28). One recorded episode (seed 10100475: "
+     "the carried truss knocks the camera post) was taken out before the merge, without re-encoding "
+     "(sim/scripts/v6_drop_episode.py). Which episode is which scene: B.L.U.S.H sim/seed_plan_v6/episodes.jsonl"),
 ]
 
 
@@ -121,6 +137,8 @@ def card(name, old, what):
 
 mode = sys.argv[1] if len(sys.argv) > 1 else "plan"
 only = set(sys.argv[2:])                                # optional: just these old names
+if mode == "upload" and not only:
+    sys.exit("upload: name the dataset(s)")
 allok = True
 for old, new, what in MAP:
     if only and old not in only:
@@ -128,7 +146,9 @@ for old, new, what in MAP:
     local = L / old
     has_local = (local / "meta/info.json").exists() and (local / "data").exists()
     hub_old, hub_new = exists(old), exists(new) if new != old else None
-    if new != old and hub_new is not None:
+    if mode == "upload" and has_local and new == old:
+        step = f"upload the local copy as {new}, in resumable steps"
+    elif new != old and hub_new is not None:
         step = "already under the new name"
     elif hub_old is not None:
         step = "keep the name" if new == old else f"rename on the Hub {old} -> {new}"
@@ -140,14 +160,18 @@ for old, new, what in MAP:
     print(f"{old} -> {new}: {step}; local copy {'yes' if has_local else 'no'}; "
           f"{'private' if hub and hub.private else 'public' if hub else '-'}",
           flush=True)
-    if mode != "run":
+    if mode not in ("run", "upload"):
         continue
     if step.startswith("rename"):
         api.move_repo(f"{U}/{old}", f"{U}/{new}", repo_type="dataset")
     elif step.startswith("upload"):
         api.create_repo(f"{U}/{new}", repo_type="dataset", private=True, exist_ok=True)
-        api.upload_folder(repo_id=f"{U}/{new}", folder_path=str(local), repo_type="dataset",
-                          ignore_patterns=["images/", ".cache/"])
+        if mode == "upload":        # many commits, each file's progress kept in <local>/.cache: safe to run again
+            api.upload_large_folder(repo_id=f"{U}/{new}", folder_path=str(local), repo_type="dataset", private=True,
+                                    ignore_patterns=["images/*", ".cache/*"])
+        else:
+            api.upload_folder(repo_id=f"{U}/{new}", folder_path=str(local), repo_type="dataset",
+                              ignore_patterns=["images/", ".cache/"])
     if not step.startswith("NOT FOUND"):
         api.update_repo_settings(f"{U}/{new}", private=True, repo_type="dataset")
         card(new, old, what)
@@ -156,7 +180,7 @@ for old, new, what in MAP:
             api.create_tag(f"{U}/{new}", tag=v, repo_type="dataset", exist_ok=True)
         except Exception as e:                          # a tag that exists already is fine
             print(f"   (tag: {type(e).__name__})", flush=True)
-    if mode in ("run", "verify") and has_local:
+    if mode in ("run", "upload", "verify") and has_local:
         allok &= verify(new, local)
 if mode == "verify":
     for old, new, _what in MAP:
