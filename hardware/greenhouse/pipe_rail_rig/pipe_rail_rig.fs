@@ -2,11 +2,16 @@ FeatureScript 3083;
 import(path : "onshape/std/geometry.fs", version : "3083.0");
 
 /*
- * Vinea pipe-rail test rig, v3 (2026-11-19): built only from the parts in SHOPPING_LIST_GAMMA.md.
+ * Vinea pipe-rail test rig, v4 (2026-11-28): built only from the parts in SHOPPING_LIST_GAMMA.md.
+ * v4 = v3 (2026-11-19) made 300 mm longer on K7's word ("go ahead with the longer house"): inside length 1200
+ * instead of 900, so each end frame stands 375 mm from its arm, where the simulator has it (370). At 225 mm the
+ * row post stood in the swing of the hand in dataset v6's recorded motions (README.md, "Checked 2026-11-27").
+ * The rails grow from 988 to 1288 mm: two no longer fit one batten beside a post, so the frame takes 5 battens,
+ * not 4, the rail gets a fifth sleeper, and the part codes follow the new cut plan.
  *
  * Every part is named "<code> | <what> | <length> | [<shopping list item>] <Gamma product>", and the wooden
  * parts carry their code embossed on a visible face. Next to the rig, a CUT PLAN lays out every stock length
- * bought (4 battens, the deck plank, 2 conduits, 8 dowels) with its pieces in cutting order, red saw cuts
+ * bought (5 battens, the deck plank, 2 conduits, 8 dowels) with its pieces in cutting order, red saw cuts
  * (3 mm kerf), the mark positions measured from the left end, and the offcuts.
  *
  * Fixed by the arm, from the B.L.U.S.H / S.H.E.A.R sims (scene.py): arm base mid-aisle, 200 mm from each row;
@@ -46,7 +51,9 @@ export const pipeRailRig = defineFeature(function(context is Context, id is Id, 
     precondition
     {
         annotation { "Name" : "Inside length" }
-        isLength(definition.houseLen, { (millimeter) : [500, 900, 3000] } as LengthBoundSpec);
+        // 1200: end frames 375 mm from each arm (K7 2026-11-28; v3 had 900 = 225 mm). Trap: the cut plan below is
+        // laid out for 1200: above 1260 two rails no longer fit one batten, and the plan then says so in red.
+        isLength(definition.houseLen, { (millimeter) : [500, 1200, 3000] } as LengthBoundSpec);
         annotation { "Name" : "Row pitch (row A to row B)" }
         isLength(definition.rowPitch, { (millimeter) : [250, 400, 1000] } as LengthBoundSpec);
         annotation { "Name" : "Arm spacing along the aisle" }
@@ -106,7 +113,8 @@ function rigBody(context is Context, id is Id, definition is map)
         const cropZ = armZ + definition.cropAbove / millimeter;    // underside of the string rails
 
         // --- row frames: floor rail, end posts, string rail on top (screwed, permanent) ---
-        const rows = [[0, "A", -1, "1", "B1-3", "B3-1"], [P, "B", 1, "2", "B2-3", "B3-2"]];
+        // rails of row A from batten 1, of row B from batten 2; all four posts from batten 3
+        const rows = [[0, "A", -1, "1", "B3-1", "B3-2"], [P, "B", 1, "2", "B3-3", "B3-4"]];
         for (var r in rows)
         {
             const ry = r[0];
@@ -119,9 +127,9 @@ function rigBody(context is Context, id is Id, definition is map)
         }
 
         // --- cross ties, bolted so the rig flat-packs ---
-        piece(context, reg, "B3-3", "top cross tie (closed end, bolted)", B1, [-T, -T / 2, cropZ + T], [0, P + T / 2, cropZ + 2 * T], wood2, "+z");
-        piece(context, reg, "B3-4", "top cross tie (open end, bolted)", B1, [L, -T / 2, cropZ + T], [L + T, P + T / 2, cropZ + 2 * T], wood2, "+z");
-        piece(context, reg, "B3-5", "floor cross tie (closed end only, bolted)", B1, [-T, T / 2, 0], [0, P - T / 2, T], wood2, "+z");
+        piece(context, reg, "B4-1", "top cross tie (closed end, bolted)", B1, [-T, -T / 2, cropZ + T], [0, P + T / 2, cropZ + 2 * T], wood2, "+z");
+        piece(context, reg, "B4-2", "top cross tie (open end, bolted)", B1, [L, -T / 2, cropZ + T], [L + T, P + T / 2, cropZ + 2 * T], wood2, "+z");
+        piece(context, reg, "B4-3", "floor cross tie (closed end only, bolted)", B1, [-T, T / 2, 0], [0, P - T / 2, T], wood2, "+z");
         for (var ry in [0, P])
         {
             topJoint(context, reg, ry, 0, 1, cropZ, steel);            // closed end: bracket inside at x = 0
@@ -130,12 +138,12 @@ function rigBody(context is Context, id is Id, definition is map)
         floorJoint(context, reg, T / 2, 1, steel);
         floorJoint(context, reg, P - T / 2, -1, steel);
 
-        // --- pipe rail: two conduits on four sleepers, running out past the open end ---
+        // --- pipe rail: two conduits on sleepers every 300 mm (five at 1200), running out past the open end ---
         var sx = 150;
         var k = 1;
-        while (sx < L + 250 && k <= 4)
+        while (sx < L + 250 && k <= 5)                         // 5 = what batten 4 holds beside the three ties
         {
-            piece(context, reg, "B4-" ~ k, "rail sleeper", B1, [sx - T / 2, aisle - 120, 0], [sx + T / 2, aisle + 120, T], wood2, "+z");
+            piece(context, reg, "B4-" ~ (k + 3), "rail sleeper", B1, [sx - T / 2, aisle - 120, 0], [sx + T / 2, aisle + 120, T], wood2, "+z");
             sx += 300;
             k += 1;
         }
@@ -215,16 +223,16 @@ function rigBody(context is Context, id is Id, definition is map)
         }
 
         // --- birdseye cameras on free-standing wooden masts, behind the row each arm does NOT face ---
-        var fn = 7;
+        var fn = 3;
         for (var a = 0; a < 2; a += 1)
         {
             const cy = armRow[a] == P ? -150 : P + 150;
             const camZ = armZ + 340;
             const ax = armX[a];
-            piece(context, reg, "B4-" ~ fn, "camera mast foot " ~ (a + 1), B1, [ax - 90, cy - T, 0], [ax + 90, cy, T], wood, undefined);
-            piece(context, reg, "B4-" ~ (fn + 1), "camera mast foot " ~ (a + 1), B1, [ax - 90, cy, 0], [ax + 90, cy + T, T], wood, undefined);
+            piece(context, reg, "B5-" ~ fn, "camera mast foot " ~ (a + 1), B1, [ax - 90, cy - T, 0], [ax + 90, cy, T], wood, undefined);
+            piece(context, reg, "B5-" ~ (fn + 1), "camera mast foot " ~ (a + 1), B1, [ax - 90, cy, 0], [ax + 90, cy + T, T], wood, undefined);
             fn += 2;
-            piece(context, reg, "B4-" ~ (5 + a), "camera mast pole " ~ (a + 1), B1, [ax - T / 2, cy - T / 2, T], [ax + T / 2, cy + T / 2, camZ - 20], wood2, "-x");
+            piece(context, reg, "B5-" ~ (1 + a), "camera mast pole " ~ (a + 1), B1, [ax - T / 2, cy - T / 2, T], [ax + T / 2, cy + T / 2, camZ - 20], wood2, "-x");
             const fc = armRow[a] == P ? 1 : -1;
             boxPart(context, reg, [ax - 16, cy - fc * 8 + fc * T / 2, camZ - 20], [ax + 16, cy + fc * 17 + fc * T / 2, camZ + 12], "OWN | birdseye camera InnoMaker U20CAM-1080P (screw to the pole top)", dark);
         }
@@ -236,10 +244,11 @@ function rigBody(context is Context, id is Id, definition is map)
         if (definition.showCutPlan)
         {
             const plan = [
-                    ["BATTEN 1 OF 4", B1, BAT_LEN, "sq", ["B1-1", "B1-2", "B1-3"]],
-                    ["BATTEN 2 OF 4", B1, BAT_LEN, "sq", ["B2-1", "B2-2", "B2-3"]],
-                    ["BATTEN 3 OF 4", B1, BAT_LEN, "sq", ["B3-1", "B3-2", "B3-3", "B3-4", "B3-5"]],
-                    ["BATTEN 4 OF 4", B1, BAT_LEN, "sq", ["B4-1", "B4-2", "B4-3", "B4-4", "B4-5", "B4-6", "B4-7", "B4-8", "B4-9", "B4-10"]],
+                    ["BATTEN 1 OF 5", B1, BAT_LEN, "sq", ["B1-1", "B1-2"]],
+                    ["BATTEN 2 OF 5", B1, BAT_LEN, "sq", ["B2-1", "B2-2"]],
+                    ["BATTEN 3 OF 5", B1, BAT_LEN, "sq", ["B3-1", "B3-2", "B3-3", "B3-4"]],
+                    ["BATTEN 4 OF 5", B1, BAT_LEN, "sq", ["B4-1", "B4-2", "B4-3", "B4-4", "B4-5", "B4-6", "B4-7", "B4-8"]],
+                    ["BATTEN 5 OF 5", B1, BAT_LEN, "sq", ["B5-1", "B5-2", "B5-3", "B5-4", "B5-5", "B5-6"]],
                     ["DECK PLANK", B2, PLANK_LEN, "plank", ["D-1", "D-2", "D-3", "D-4"]],
                     ["CONDUIT 1 OF 2", B3, TUBE_LEN, "tube", ["T1"]],
                     ["CONDUIT 2 OF 2", B3, TUBE_LEN, "tube", ["T2"]],
@@ -253,11 +262,12 @@ function rigBody(context is Context, id is Id, definition is map)
             {
                 const sec = b[3];
                 if (sec == "plank")
-                    y -= 60;                                   // room for batten 4's mark labels above the plank title
+                    y -= 60;                                   // room for batten 5's mark labels above the plank title
                 const halfW = sec == "sq" ? T / 2 : (sec == "plank" ? PLANK_W / 2 : (sec == "tube" ? TUBE_R : STEM_R));
                 const ht = sec == "sq" ? T : (sec == "plank" ? PLANK_T : 2 * halfW);
                 floorText(context, reg, b[0] ~ "  -  " ~ b[1], [0, y + halfW + 22, 0], sec == "dowel" ? 13 : 18, 1500, dark);
                 var cur = 0;
+                var used = 0;                                  // where the last piece ends, before its saw cut
                 var idx = 0;
                 for (var code in b[4])
                 {
@@ -282,6 +292,7 @@ function rigBody(context is Context, id is Id, definition is map)
                         finish(context, pid, nm, col);
                     }
                     cur += len;
+                    used = cur;
                     // saw cut: a red slab across the stock, and the mark position below it
                     if (cur < b[2])
                     {
@@ -291,6 +302,8 @@ function rigBody(context is Context, id is Id, definition is map)
                     }
                     idx += 1;
                 }
+                if (used > b[2] + 0.5)                         // the pieces are longer than the stock: say so, in red
+                    floorText(context, reg, "DOES NOT FIT: " ~ round(used - b[2]) ~ " mm too long for this stock", [b[2] + 40, y - 10, 0], 22, 900, color(0.9, 0.1, 0.1));
                 if (cur < b[2] - 1)
                 {
                     const rest = b[2] - cur;
