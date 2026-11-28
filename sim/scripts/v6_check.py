@@ -8,6 +8,7 @@ exit 0 whatever the part did, and a part that stopped early is still finalized a
         --out ../outputs/v6/trial                                                     # pictures as training reads them
     python scripts/v6_check.py videos krish5831/<name> krish5831/<name>_old krish5831/<name>_new \
         --out ../outputs/videos/review_<name>                                         # five videos for K7's look
+    python scripts/v6_check.py videos ... --out ../outputs/videos/review_<name> --episodes 953 1200   # these two
 
 (from sim/, env lerobot-mj4; reads only, apart from the sheets and videos it is asked for. The prefixes are
 merge_parts.py's. First run 2026-11-27 on dataset v6's trial: both parts and the merge pass, notes section 28.
@@ -32,7 +33,8 @@ merged: the storage checks on the merge, its episode and frame counts against th
 sheet: for a re-made cut, a recorded cut, a recorded noisy cut and a nothing-ripe scene of each kind, the three
   cameras at the start frame and mid-episode, read through LeRobotDataset (the decoded video, not a render).
 videos: the five review videos K7 looks at before a training (same arguments as sheet; replaces review_videos.py,
-  which is dataset v5's: two cameras, every part 25 episodes).
+  which is dataset v5's: two cameras, every part 25 episodes). With --episodes: those episodes of the merge instead
+  (K7 2026-11-28: "let me see some of the episodes"; first used for episode 953, the truss that knocks the post).
 """
 import argparse
 import collections
@@ -338,14 +340,20 @@ def videos(a):
         K = [x for x in E if f(x)]
         return K[min(int(len(K) * where), len(K) - 1)] if K else None
 
-    picks = {"remade_cut": of(lambda x: x["old"] and not x["hold"], 0.5),
-             "new_clean_short": of(lambda x: not x["old"] and not x["hold"] and not x["noisy"], 0.1),
-             "new_clean_longest": of(lambda x: not x["old"] and not x["hold"] and not x["noisy"], 1.0),
-             "new_noisy": of(lambda x: not x["old"] and x["noisy"], 0.5),
-             "new_hold": of(lambda x: not x["old"] and x["hold"], 0.5)}
+    picks = [("remade_cut", of(lambda x: x["old"] and not x["hold"], 0.5)),
+             ("new_clean_short", of(lambda x: not x["old"] and not x["hold"] and not x["noisy"], 0.1)),
+             ("new_clean_longest", of(lambda x: not x["old"] and not x["hold"] and not x["noisy"], 1.0)),
+             ("new_noisy", of(lambda x: not x["old"] and x["noisy"], 0.5)),
+             ("new_hold", of(lambda x: not x["old"] and x["hold"], 0.5))]
+    if a.episodes:                                   # named episodes instead of the five kinds
+        by = {x["e"]: x for x in E}
+        if missing := [e for e in a.episodes if e not in by]:
+            sys.exit(f"not in {a.out}: episodes {missing} (it has 0 to {max(by)})")
+        picks = [("asked_" + ("remade" if by[e]["old"] else "new")
+                  + ("_hold" if by[e]["hold"] else "_noisy" if by[e]["noisy"] else ""), by[e]) for e in a.episodes]
     out = pathlib.Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    for kind, x in picks.items():
+    for kind, x in picks:
         if x is None:
             print(f"no {kind} in {a.out}")
             continue
@@ -376,5 +384,7 @@ if __name__ == "__main__":
         s.add_argument("prefixes", nargs="+", help="the prefixes it was merged from, in merge_parts.py's order")
         if mode != "merged":
             s.add_argument("--out", dest="out_dir", required=True, help="a folder for the PNG sheets / the mp4 files")
+        if mode == "videos":
+            s.add_argument("--episodes", type=int, nargs="+", help="these episodes of the merge, not the five kinds")
     a = ap.parse_args()
     sys.exit({"parts": parts, "merged": merged, "sheet": sheet, "videos": videos}[a.mode](a))
