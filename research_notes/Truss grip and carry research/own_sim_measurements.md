@@ -1186,3 +1186,76 @@ since v6 store H.264 through `sim/picture_store.py`.
     camera at close range and leaves its view, and the claw camera sees the post beside the truss.
   - One rough carry in 1,399 episodes, and its pictures and physics agree. Left in the dataset; taking it out is
     the owner's call. Written into `sim/README.md` ("Dataset v6", state) and the rig README's camera-post section.
+
+## 30. The owner's go of 2026-11-28: episode 953 out, the Hub, the states on Drive, the longer house, the training
+
+The owner, 2026-11-28 ~17:30: "yea go ahead with the loger house. upload the dataset to the hub and get rid of the
+local version. start training with batch 64 and learning rate 3e-5 using the a100 gpu on my google colab and then go
+until 50k steps no need to do 70k steps until i ask you to. delete the 57 part folders, trial merge, review videos.
+make a copy of the saved simulator states somewhere on my google drive. i want that episode out."
+
+**Episode 953 out.** `sim/scripts/v6_drop_episode.py` (new) takes one episode out of a finalized part without
+re-compressing a picture: lerobot's `dataset_tools.delete_episodes` with only its video function swapped for a copy
+of the stored packets (every frame of these videos is a key frame by itself, checked on every packet). Part
+`v6_new_p06`: 24 -> 23 episodes, 11,167 -> 10,662 frames. Checked: every kept frame of all three cameras decodes to
+the same pixels as before (sha1 of the decoder's planes), the numbers are the same bit for bit, lerobot's reader
+hands out the same first, middle and last frame of every episode, the part's gate passes (138 of 138). A new attempt
+log stands beside the old one. `v6_check.py parts` passes (23 of 25 kept: x2z1 one short, the dropped scene's zone).
+The parts merged again: **1,398 episodes, 664,809 frames, gate 8,388 of 8,388**, `v6_check.py merged` passes, and
+`v6_check.py table` wrote `sim/seed_plan_v6/episodes.jsonl` (every episode: scene, part, zone, frames).
+- ⚠️ Every episode behind 953 moved up by one. Episode numbers in sections 26-29 count the 1,399-episode merge.
+- The first merge was deleted before the second (the disk held one); the parts were the source until the Hub copy
+  was checked. The episode is not replaced: that is a new recording, which needs the owner's go.
+
+**The Hub.** `harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6`, private, tag v3.0, card; then every one of
+the 308 local files compared with the Hub's by size and sha256: ALL VERIFIED (19:09). 51.37 GB on the Hub.
+- ⚠️ This Wi-Fi's IPv6 route to huggingface.co is dead (curl -6 times out; -4 answers in 0.4 s): the first launch sat
+  in SYN-SENT without a word. Unsandboxed Hub jobs now run with `RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK"`
+  (`colab_tests.sh` sets it for its puller and testers).
+- ⚠️ The upload was OOM-killed at its 6 GB cap after 45 min (146 of 256 files, nothing committed): hf_xet's
+  adaptive upload concurrency kept growing (5.4 GB of real memory within 90 s of a restart even with 4 workers).
+  With `HF_XET_CLIENT_AC_MAX_UPLOAD_CONCURRENCY=8` and `HF_XET_MAX_CONCURRENT_FILE_INGESTION=4` (names read from the
+  hf_xet 1.6.0 library's strings) it held at ~1.3-1.6 GB and ran at the uplink's 15-18 MB/s; the restart re-sent
+  what the killed run had not registered. Both caps are now set inside the script.
+- Then deleted (each target listed and counted first, 62 folders): the local dataset, its 32 + 25 parts, the part
+  as recorded, the trial merge, the two review-video folders. 98 GB freed (29 -> 127 GB free). Kept: the attempt
+  logs and the state logs (`~/.cache/blush_sim/`), the second copy of the states.
+- The laptop's tests read only the dataset's `meta/`: `LeRobotDatasetMetadata` fetched it from the Hub into an
+  empty home (3.1 MB: features, stats, `picture_gate.jsonl`; revision v3.0; 1,398 / 664,809), so
+  `eval_truss.py` works with no local copy (its default `--start-frame live` reads no recorded video).
+
+**The states on Drive.** One tar of the second copy (3,271 entries, 3,835,074,560 bytes, sha256
+6f7608514ccabf945aeb6420c3544326308ed7dc9e02576d09117e10d9efb8e6) went to a temporary private Hub repo (Chrome's file
+upload takes at most 10 MB) and `sim/colab_states_to_drive.ipynb` (new, on a CPU machine) copied it to the owner's
+`MyDrive/blush_sim_states/`: the download's sha256 matched, the copy read back through the Drive mount matched, the
+mount flushed (19:09). The owner granted the notebook HF_TOKEN access (asked in chat) and clicked Allow for Drive.
+Then the relay repo and the laptop's tar were deleted.
+
+**The longer house.** `pipe_rail_rig.fs` v4: inside length 1200 (was 900), so each end frame stands 375 mm from its
+arm (the simulator: 370). The Onshape document got a version first ("rig v3 - house 900 (before the longer house)"),
+then the new FeatureScript and "Inside length" 1200 on the feature; the cut list read back from the model equals the
+one computed on paper, mark for mark. Rails 1288 mm (two per batten now), a fifth sleeper, five battens, conduit
+1480 mm. `cart_camera_post.py`: the camera post now stands 7 mm inside the end frame (the simulator's: 2 mm), the
+frame is in neither picture (v3: 25 % / 24 %), every clearance holds; set back to 900 it prints v3's numbers again.
+Found on the way: v3's shopping list was 16 screws short for the printed wheel brackets (8 plates x 2); option A now
+has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voordeelpas, until 30-11-2026).
+
+**The training.** `sim/colab_train_act_v6.ipynb`, run `act_teacher_v6b64` -> `krish5831/blush_sim_act_v6b64`.
+- The A100 was out of capacity at first: three tries gave a T4, an L4, an L4 (each released at once, ~0.03 units in
+  all); the owner chose to keep retrying; the fourth try (19:39) gave an A100-SXM4-40GB, 12 cores, 90 GB RAM,
+  **8.16 compute units per hour** (88.71 units = ~10.9 h).
+- Drive is now optional in the notebook (cells 5, 7, 9, 10 check for the mount), so an A100 that comes free while
+  nobody can click Allow does not sit waiting at cell 5.
+- Smoke (cell 6, 100 steps): loss 0.520, learning rate constant at 3e-5, **0.618 s per step on the GPU + 0.561 s
+  waiting for pictures -> 50k = 16.4 h**, a checkpoint every 98 min; gate b PASS (dropout 0, no dropout layer on).
+  As in v5b64, picture loading on the CPU (12 cores) sets the pace. GPU memory ~30 GB of 40 at batch 64 with three
+  cameras: the run would not have fit the L4's 22.5 GB.
+- The run (cell 7, fresh) started 20:03, Hub-only, the machine given back by cell 10 at 50k. At 8.16 units/h the
+  whole run costs ~135 units; 85.65 were left when it started = ~10.5 h, i.e. to about step 32k (~06:30 on
+  2026-11-29) unless more units are bought. The last checkpoint before that is 30k (~05:50).
+- ⚠️ lerobot-train fetched the whole dataset again in the smoke (310 files, 3.6 min, +48 GB of disk) although cell 4
+  had just downloaded it into the same HF_LEROBOT_HOME path (`root=None`, same commit for main and v3.0); the run's
+  own start then found it and fetched only meta. Not investigated: it costs ~4 min of A100 per notebook run.
+- ⚠️ My slip: cell 3 was run before cell 2 (to bring the token prompt up early), so the session was restarted after
+  cell 2's install; I re-ran cells 1 and 3 but not 2, and cell 6 stopped at `NameError: TRAIN` (Colab then dropped
+  the queued cells). Re-running cell 2 fixed it; about 3 A100 minutes lost.
