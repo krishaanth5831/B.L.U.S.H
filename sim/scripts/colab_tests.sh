@@ -8,7 +8,8 @@
 #                        KINDS="alone hybrid": K7 2026-11-23, policy-only tests from now on)
 # The testers are the same as train_and_test.sh's (so the tables compare with act_teacher_v5's), from FROM on.
 #   sim/scripts/colab_tests.sh act_teacher_v5b64 krish5831/blush_sim_act_v5b64 [steps] [first tested step]
-# A v6 run (dataset = v5's 800 re-made + 600 new, rig trio; NOT RUN YET):
+# A v6 run (dataset = v5's 800 re-made + 600 new, rig trio; running since 2026-11-28 with exactly this line, the
+# first test = 5k at 21:46-22:05, 19 min for 25 scenes + 5 holds):
 #   EXTRA="--world crate23 --layout-rig base" sim/scripts/colab_tests.sh act_teacher_v6b64 \
 #       krish5831/blush_sim_act_v6b64 50000         # K7 2026-11-28: the run stops at 50k
 #   ⚠️ --world crate23: the dataset's world is v5's 23 x 28 cm crate, not the code default (truss_scene.WORLDS).
@@ -20,8 +21,9 @@
 # started in a nothing-ripe scene whose cue has no target box) and --clip-actions (its commands are kept inside the
 # range of its own training data). GUARDS="" runs a test without them, e.g. to compare with a table from before;
 # checkpoint_table.py says per row which guards a test ran with. eval_truss.py's own defaults stay off.
-# ⚠️ Not run yet through this script: the guards ran once by hand on act_teacher_v5b64 70k (own_sim_measurements.md
-# section 23).
+# Through this script since 2026-11-28 (act_teacher_v6b64): at 5k the start guard took all 5 holds (the policy was
+# not run there) and the clip held 8427 commands inside the training range over the 25 scenes. Before that the
+# guards ran once by hand, on act_teacher_v5b64 70k (own_sim_measurements.md section 23).
 # Tables: python3 sim/scripts/checkpoint_table.py <run> [--wait <step>]
 # ⚠️ Never more than 3 simulator jobs at once (memory feedback_memory_cap): these are 2, so one slot is left.
 set -euo pipefail
