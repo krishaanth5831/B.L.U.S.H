@@ -1260,3 +1260,17 @@ has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voo
 - ⚠️ My slip: cell 3 was run before cell 2 (to bring the token prompt up early), so the session was restarted after
   cell 2's install; I re-ran cells 1 and 3 but not 2, and cell 6 stopped at `NameError: TRAIN` (Colab then dropped
   the queued cells). Re-running cell 2 fixed it; about 3 A100 minutes lost.
+- Speed in the run itself (tqdm, 21:35): step 4,548 after 1 h 32 min = **1.22 s per step** (GPU 0.62 + pictures
+  0.60) -> 50k at about 13:00 on 2026-11-29; ~128 more units needed from 21:35, 73.4 left then = out at ~06:35
+  near step 31k, so the 30k checkpoint (~06:15) has only ~20 min of margin. 5k reached the Hub at ~21:45 and the
+  laptop at 21:46 (32 s).
+- **Resume path checked dry (21:50) against the Hub's 5k checkpoint**, with cell 7's exact resume arguments
+  (`--resume=true --config_path=krish5831/blush_sim_act_v6b64 --steps=50000 --output_dir=<new dir>`) on the laptop's
+  lerobot (same commit 5aa74557), through lerobot's own `parser.wrap` + `cfg.validate()` + `resume_before_prepare`;
+  no model, dataset or training. It took the newest checkpoint's config from the Hub (the repo has no root
+  train_config.json), downloaded `checkpoints/005000/` (weights 207 MB + optimizer state 413 MB) into the new dir
+  with `last` on it, read step 5000, passed the topology check, and kept every setting of the fresh run: batch 64,
+  learning rate 3e-5 (backbone too), dropout 0, weight decay 1e-4, save every 5k, steps 50k, Hub push on, private,
+  same repo, seed 1000, 12 workers, torchcodec, augmentation on, `mixed_precision` "no" as a string (the CLI
+  "no" -> False trap does not apply to the saved file). The device read "cpu" only because the sandbox hides the
+  laptop's GPU. Not covered: the optimizer state actually loading on the GPU (resume phase 2) and a changed STEPS.
