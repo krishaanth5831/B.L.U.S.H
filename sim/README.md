@@ -229,15 +229,20 @@ makes the arm leave in nothing-ripe scenes (2/20 with `--unstretch`). None of th
 dataset store frames so that each depends on its own picture only (`scripts/postmortem_v5/encoder_leak_test.py`
 lists the settings that do) and pass live pictures through the same step at test time.
 
-### Dataset v6: three cameras, the old 800 re-made + 600 new (recorded 2026-11-27, on this laptop only)
+### Dataset v6: three cameras, the old 800 re-made + 600 new (recorded 2026-11-27, on the Hub since 2026-11-28)
 
 K7 2026-11-26: the teacher, the gripper and the base stay; "more varied episodes", "3 cameras instead of 2 but also
 placed in a more calculated location", the post-mortem's fixes, "another 600 episodes on top of the previous 800".
 Measurements and choices: `research_notes/Truss grip and carry research/own_sim_measurements.md` sections 21-28.
-**State (2026-11-27 evening):** `krish5831/blush_sim_teacher_v6` is merged and checked: 1,399 episodes (799 re-made
-+ 600 new, 124 of them nothing-ripe), 665,314 frames, 51.4 GB of video, picture gate 8,394 of 8,394. ⚠️ It is in
-`~/.cache/huggingface/lerobot` only: not on the Hub, nothing trained on it (both are K7's call), and its 57
-parts are still on disk beside it.
+**State (2026-11-28):** `krish5831/blush_sim_teacher_v6` is private on the Hub, every file checked against the
+local copy (size and checksum) before that copy was deleted: 1,398 episodes (799 re-made + 599 new, 124 of them
+nothing-ripe), 664,809 frames, 51.3 GB of video, picture gate 8,388 of 8,388. Every episode with its scene, part and
+zone: `seed_plan_v6/episodes.jsonl` (`scripts/v6_check.py table`). K7's go of 2026-11-28 ("upload the dataset to the
+hub and get rid of the local version", "delete the 57 part folders, trial merge, review videos", "i want that
+episode out"): episode 953 of the first merge (1,399 episodes, 665,314 frames, gate 8,394) was taken out (below),
+the parts were merged again and checked, the merge uploaded; the local dataset, its 57 parts, the trial merge and
+the review videos are deleted. The laptop's policy tests read only its `meta/` folder, fetched back from the Hub
+(a few MB). Training on it: `colab_train_act_v6.ipynb` (run `act_teacher_v6b64`).
 
 One rough episode, found the same evening: **episode 953** (new part 06, episode 4, seed 10100475). During the
 carry, 4 s after the cut, the hanging truss is swept against the camera post: two fruit meet the rod at about
@@ -245,7 +250,14 @@ carry, 4 s after the cut, the hanging truss is swept against the camera post: tw
 pictures show what happened; it is a rough carry, not an error in the data. Found by
 `whatif/camera_sweep_logs.py touch --sessions v6new` over the 36 new episodes whose arm or plants came within 6 cm of
 the line under the lenses; in the other 35 nothing touches the post or the housings. The 800 old episodes were
-checked the same way before the re-make (notes section 26: nothing touches). It is still in the dataset: K7's call.
+checked the same way before the re-make (notes section 26: nothing touches).
+**Taken out, 2026-11-28** (K7: "i want that episode out") with `scripts/v6_drop_episode.py` (its header has the
+command): the part is written again without the episode, every kept frame copied as stored (nothing re-compressed:
+all 10,662 kept frames of each camera decode to the same pixels as before, the part's gate passes), then the parts
+are merged again with `merge_parts.py` and checked with `v6_check.py merged` (commands below). ⚠️ Every episode
+behind it moved up by one: episode numbers written before 2026-11-28 (notes sections 26-29, the state logs'
+`session.json`) count the 1,399-episode merge. Its zone (x2z1) is one episode short of the plan; filling it is a new
+recording, which needs K7's go.
 (⚠️ This paragraph first said the post was not a solid in the new recordings and the fruit passed through it. Wrong,
 corrected 2026-11-27 late; notes section 29.)
 
@@ -263,6 +275,10 @@ corrected 2026-11-27 late; notes section 29.)
   episode 353 does not rebuild on MuJoCo 4.0.1). ⚠️ The states live in `~/.cache/blush_sim/states`, a cache folder.
   A second copy is in `~/datasets/blush_sim_states` (K7 2026-11-27; every file checked against
   `MANIFEST.sha256` in that folder). ⚠️ It is on the same disk: it covers a wiped cache, not a dead drive.
+  A third, off the laptop (K7 2026-11-28, "make a copy of the saved simulator states somewhere on my google
+  drive"): `MyDrive/blush_sim_states/blush_sim_states_2026-11-28.tar` on K7's own Google Drive, one tar of that
+  second copy as it was on 2026-11-28 (3,835,074,560 bytes, sha256 6f7608514ccabf94...0d9efb8e6, a README.txt
+  beside it), put there by `colab_states_to_drive.ipynb` and read back through the Drive mount with that sha256.
 - **The 600 new** come from seed plans (`sim/seed_plan_v6`: one list of scenes per part of 25 episodes, made by
   `scripts/v6_seed_plan.py` from a census of the fresh seeds 10100000-10104499): old + new together level over
   where the truss hangs (4 row parts x 3 heights, 106-107 episodes each instead of 35-87), 60 of them nothing-ripe.
@@ -273,7 +289,7 @@ corrected 2026-11-27 late; notes section 29.)
   Each scene starts up to 3 deg off the start pose, drawn again until the arm is clear (`--start-jitter-deg 3`).
 - Pictures are stored so that a frame depends on its own picture only (`picture_store.py`), and every dataset
   carries a gate file that `merge_parts.py` checks. At the chosen quality (qp 23, K7 2026-11-27) the whole dataset
-  is 51.4 GB of video (103 GB while the parts and the merged copy both exist).
+  is 51.3 GB of video (103 GB while the parts and the merged copy both existed).
 - **Is a part right?** `scripts/v6_check.py`: both worker scripts exit 0 whatever the part did, and a short part
   still finalizes. It checks the cameras and the storage setting, reads the gate's frames back, compares a re-made
   part's joint readings and commands with v5's bit for bit and a recorded part's episodes per zone with its plan,
@@ -312,6 +328,17 @@ GEN_ARGS="$G" SEEDS_DIR=sim/seed_plan_v6 sim/scripts/record_parts.sh ${V6}_new 1
 python sim/merge_parts.py $V6 ${V6}_old ${V6}_new                  # 3 min; run it under a memory cap (it fills 7 GB)
 (cd sim && python scripts/v6_check.py merged $V6 ${V6}_old ${V6}_new \
     && python scripts/v6_check.py videos $V6 ${V6}_old ${V6}_new --out ../outputs/videos/review_blush_sim_teacher_v6)
+# K7's go of 2026-11-28 (these HAVE run): episode 953 out of its part, the old merge deleted (the disk holds one),
+# the merge again, the checks, the episode table, the Hub. ⚠️ The Hub upload needs IPv4 on this Wi-Fi (its IPv6
+# route to huggingface.co is dead; the job then hangs without a word): that is what the systemd-run flag is for.
+(cd sim && python scripts/v6_drop_episode.py ${V6}_new_p06 --seed 10100475 \
+    --why "the carried truss knocks the camera post (was episode 953 of the merge); K7 2026-11-28" \
+    && python scripts/v6_check.py parts ${V6}_new_p06)
+python sim/merge_parts.py $V6 ${V6}_old ${V6}_new
+(cd sim && python scripts/v6_check.py merged $V6 ${V6}_old ${V6}_new && python scripts/v6_check.py table $V6 ${V6}_old ${V6}_new)
+systemd-run --user -u blush-upload-v6 -p RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK" -p MemoryMax=6G \
+    -p MemorySwapMax=0 systemd-inhibit --what=idle:sleep bash -c "cd $PWD && python -u \
+    harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6 > outputs/v6/upload_v6.log 2>&1"   # ends in ALL VERIFIED
 ```
 
 Training: `sim/colab_train_act_v6.ipynb` (batch 64, learning rate 3e-5 constant, dropout 0; its cell 4 runs the
