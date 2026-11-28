@@ -21,8 +21,16 @@ also put them on the hub and then delete locally and also keep a strict and good
 Deletes nothing: local copies go only after "VERIFIED" for that dataset, by hand.
 """
 import hashlib
+import os
 import pathlib
 import sys
+
+# ⚠️ hf_xet's adaptive upload concurrency ramps up while it uploads: dataset v6's upload (51 GB) grew past 6 GB of
+# memory and was OOM-killed after 45 min (2026-11-28 18:39). Capped like this it held at ~1.3 GB and ran at the
+# uplink's ~18 MB/s. Set before huggingface_hub loads hf_xet; a value set outside wins. (Names read from the hf_xet
+# 1.6.0 library's strings, not from its docs.)
+os.environ.setdefault("HF_XET_CLIENT_AC_MAX_UPLOAD_CONCURRENCY", "8")
+os.environ.setdefault("HF_XET_MAX_CONCURRENT_FILE_INGESTION", "4")
 
 from huggingface_hub import DatasetCard, HfApi
 
@@ -84,6 +92,10 @@ MAP = [
      "(sim/scripts/v6_drop_episode.py). Which episode is which scene: B.L.U.S.H sim/seed_plan_v6/episodes.jsonl"),
 ]
 
+# ⚠️ upload_large_folder's default is cpu_count - 2 workers (14 here): dataset v6's upload (51 GB, xet) grew to its
+# 6 GB memory cap with them and was OOM-killed at 146 of 256 files (2026-11-28 18:39). The uplink (10-17 MB/s
+# measured during that run) sets the pace, not the number of workers.
+UPLOAD_WORKERS = 4
 
 def exists(name):
     try:
@@ -168,7 +180,7 @@ for old, new, what in MAP:
         api.create_repo(f"{U}/{new}", repo_type="dataset", private=True, exist_ok=True)
         if mode == "upload":        # many commits, each file's progress kept in <local>/.cache: safe to run again
             api.upload_large_folder(repo_id=f"{U}/{new}", folder_path=str(local), repo_type="dataset", private=True,
-                                    ignore_patterns=["images/*", ".cache/*"])
+                                    ignore_patterns=["images/*", ".cache/*"], num_workers=UPLOAD_WORKERS)
         else:
             api.upload_folder(repo_id=f"{U}/{new}", folder_path=str(local), repo_type="dataset",
                               ignore_patterns=["images/", ".cache/"])
