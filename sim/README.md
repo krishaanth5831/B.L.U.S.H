@@ -336,9 +336,10 @@ python sim/merge_parts.py $V6 ${V6}_old ${V6}_new                  # 3 min; run 
     && python scripts/v6_check.py parts ${V6}_new_p06)
 python sim/merge_parts.py $V6 ${V6}_old ${V6}_new
 (cd sim && python scripts/v6_check.py merged $V6 ${V6}_old ${V6}_new && python scripts/v6_check.py table $V6 ${V6}_old ${V6}_new)
-systemd-run --user -u blush-upload-v6 -p RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK" -p MemoryMax=6G \
+# ⚠️ The first try (6G cap, no xet limits) was OOM-killed after 45 min; hub_datasets.py now caps hf_xet itself.
+systemd-run --user -u blush-upload-v6 -p RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK" -p MemoryMax=7G \
     -p MemorySwapMax=0 systemd-inhibit --what=idle:sleep bash -c "cd $PWD && python -u \
-    harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6 > outputs/v6/upload_v6.log 2>&1"   # ends in ALL VERIFIED
+    harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6 > outputs/v6/upload_v6_resume.log 2>&1"   # ALL VERIFIED
 ```
 
 Training: `sim/colab_train_act_v6.ipynb` (batch 64, learning rate 3e-5 constant, dropout 0; its cell 4 runs the

@@ -1248,8 +1248,9 @@ has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voo
   nobody can click Allow does not sit waiting at cell 5.
 - Smoke (cell 6, 100 steps): loss 0.520, learning rate constant at 3e-5, **0.618 s per step on the GPU + 0.561 s
   waiting for pictures -> 50k = 16.4 h**, a checkpoint every 98 min; gate b PASS (dropout 0, no dropout layer on).
-  As in v5b64, picture loading on the CPU (12 cores) sets the pace. GPU memory ~30 GB of 40 at batch 64 with three
-  cameras: the run would not have fit the L4's 22.5 GB.
+  As in v5b64, picture loading on the CPU (12 cores) sets the pace (lerobot's own log: step 1.12-1.20 s, 54-57
+  samples/s). Peak GPU memory 34.9 GB of 40 (nvidia-smi; torch's own count 32.2 GB) at batch 64 with three cameras:
+  more than the L4's 22.5 GB, so the L4 fallbacks could not have run this recipe.
 - The run (cell 7, fresh) started 20:03, Hub-only, the machine given back by cell 10 at 50k. At 8.16 units/h the
   whole run costs ~135 units; 85.65 were left when it started = ~10.5 h, i.e. to about step 32k (~06:30 on
   2026-11-29) unless more units are bought. The last checkpoint before that is 30k (~05:50).
