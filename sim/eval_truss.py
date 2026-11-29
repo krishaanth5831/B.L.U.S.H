@@ -111,6 +111,14 @@ TRAIN_DATASET = "krish5831/blush_sim_scripted_v2"   # fallback for a checkpoint 
 EPISODE_S = 45.0          # scripted truss episodes run 19-31 s (run_v1.log); 45 s gives the policy slack
 AFTER_CRATE_S = 3.0       # keep going this long after the truss lands, so a late knock-off still counts
 NOISE_NEAR_M = 0.03       # --noise is off within this of the cut point (generate_truss.NOISE_OFF at the stalk)
+# --pre-close-mm (v7 DAgger, K7 2026-11-29): the policy is closing once its gripper command falls below PRE_CLOSE_CMD
+# after it was at least PRE_CLOSE_OPEN. Day 1 traces of 20k: at a command of 20 the real jaw is still ~19 of 50 open
+# and the blade bites 9-17 frames later (at 15 it was already at 14); in 20k data (traces, n25 log) a stalk more
+# than 6 mm short then caught ~half the trusses lost at the cut and 3-14 % of the closes that held.
+PRE_CLOSE_CMD = 20.0
+PRE_CLOSE_OPEN = 30.0
+GONE_MM = 30.0            # --abandon-unkeepable: the stalk this far from the jaw's cut point = out of the jaw (as
+#                          scripts/drop_autopsy.GONE_MM and --trigger crate)
 HOLD_EVAL_S = 6.0         # --holds: the dataset's stay-home episodes last 4-6 s (generate_truss.HOLD_S)
 HOLD_MOVE_NORM = 3.0      # --holds: the arm "stayed home" within this on every joint, norm units (guess, unverified)
 HOLD_SEED_START = 9_950_000   # --holds: outside every recorded range (step 2 ended at 9722070)
@@ -413,6 +421,18 @@ def main():
                          "loop, so never a policy score): cut = the moment the target is cut (the teacher carries "
                          "and releases: grip vs everything after it); crate = once the cut truss, still in the jaw, "
                          "is over the crate (the teacher lowers and releases: the release spot vs the carry)")
+    ap.add_argument("--pre-close-mm", type=float, default=None,
+                    help="--trigger failing (v7 DAgger, K7 2026-11-29: 'first the policy fails ... then the teacher "
+                         "steps in'): also take over when the policy starts to close (PRE_CLOSE_CMD) with the stalk "
+                         "more than this many mm short in the jaw (off_grip z), before the truss is lost at the cut: "
+                         "the teacher's nearest leg (resync), jaw open; with --teacher-lineup it lines up, then closes")
+    ap.add_argument("--teacher-lineup", action="store_true",
+                    help="the teacher closes only once the stalk is lined up in the jaw (truss_teacher.V7_ALIGN), as "
+                         "dataset v7's teacher does")
+    ap.add_argument("--abandon-unkeepable", action="store_true",
+                    help="--record: end the scene, no rescue, when the gate fires on harm before the cut (the judge "
+                         "rejects a neighbour moved 15 mm anyway), with a fruit already off, or after the cut with the "
+                         "stalk out of the jaw")
     ap.add_argument("--teacher-drives", action="store_true",
                     help="--trigger failing's false-alarm check: the teacher plays every scene from the start and the "
                          "gate only logs when it would have fired (it must not, on the teacher)")
@@ -485,6 +505,10 @@ def main():
         sys.exit("--record needs --hybrid --rejoin (it records the teacher's finish)")
     if a.trigger == "failing" and not (a.hybrid and a.rejoin) or a.teacher_drives and a.trigger != "failing":
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
+    if a.pre_close_mm is not None and a.trigger != "failing":
+        sys.exit("--pre-close-mm belongs to --trigger failing (--hybrid --rejoin)")
+    if a.teacher_lineup:
+        tt.V7_ALIGN = True
     if a.trigger in ("cut", "crate") and not a.hybrid:
         sys.exit("--trigger cut / crate hand over to the teacher: they need --hybrid")
     if a.finisher is not None and a.trigger == "failing":
@@ -759,6 +783,7 @@ def main():
             watch = gt.Watch(robot)
             gate = rescue.Gate(robot, k, T, watch) if a.trigger == "failing" else None
             why_fail, t_fail, false_alarm, where_hand = None, None, None, None
+            pc_open, pre_close, abandoned = False, None, None        # --pre-close-mm / --abandon-unkeepable
             t0, t_crate, gave_up = robot.d.time, None, False
             if scene.jaw_of(robot.m) != a.jaw:                # --jaw: the built model must carry the asked jaw
                 sys.exit(f"⚠️ seed {seed}: the scene carries jaw {scene.jaw_of(robot.m)}, not --jaw {a.jaw}")
@@ -898,7 +923,22 @@ def main():
                                                 cmd_gripper=round(float(cmd["gripper.pos"]), 1),
                                                 gripper=round(float(obs["gripper.pos"]), 1), **w_now)) + "\n")
                 if gate is not None and handed is None and false_alarm is None:
-                    why = gate.step(robot.d.time - t0, robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip)
+                    why = None
+                    if a.pre_close_mm is not None and robot.cutters[k].cut_t is None and not a.teacher_drives:
+                        g_cmd = float(cmd["gripper.pos"])
+                        if g_cmd >= PRE_CLOSE_OPEN:
+                            pc_open = True
+                        elif pc_open and g_cmd < PRE_CLOSE_CMD:
+                            pc_open = False                  # one look per closing
+                            j_now = robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip
+                            p_s = ts.cut_target_now(t_info, robot.d, robot.m, robot.cut_u)[0]
+                            og = robot.d.xmat[gid].reshape(3, 3).T @ (p_s - j_now) * 1000
+                            if og[2] < -a.pre_close_mm:
+                                pre_close = [round(float(v), 1) for v in og]
+                                why = f"pre-close: closing with the stalk {-og[2]:.1f} mm short in the jaw"
+                    if why is None:
+                        why = gate.step(robot.d.time - t0,
+                                        robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip)
                     if why is not None and a.teacher_drives:
                         false_alarm = dict(why=why, t=round(robot.d.time - t0, 2))   # logged, nothing switches
                         print(f"  ⚠️ the gate would have fired on the teacher at {false_alarm['t']} s: {why}",
@@ -909,7 +949,17 @@ def main():
                                                         + robot.d.xmat[gid].reshape(3, 3) @ grip)
                         st_norm = [obs[f"{j}.pos"] for j in expert.arm_map.JOINTS]
                         nb_hand = round(watch.max * 1000, 1)
-                        if robot.cutters[k].cut_t is None:
+                        fruit_gone = bool(np.any(~np.isnan(robot.det.detached_at)))   # judge: no fruit may come off
+                        if a.abandon_unkeepable and (why.startswith("harm") or fruit_gone or (
+                                robot.cutters[k].cut_t is not None and where_hand["stalk_to_jaw_mm"] > GONE_MM)):
+                            why = why + (" (a fruit is already off)" if fruit_gone else "")
+                            abandoned = why                  # no rescue: the judge would reject it
+                            print(f"  ✋ no rescue at {t_fail} s ({why})", flush=True)
+                            break
+                        if pre_close is not None:            # the policy is closing short: slide on, jaw open
+                            T.reset()
+                            leg_hand = "resync:" + T.resync(st_norm, cut=False, released=False)
+                        elif robot.cutters[k].cut_t is None:
                             try:
                                 leg_hand = "rejoin:" + T.rejoin(st_norm)
                             except tx.PlanError as e:
@@ -978,7 +1028,9 @@ def main():
                            truss_at_rescue=where_hand,
                            plan_cut_s=None if gate.plan_cut_s is None else round(gate.plan_cut_s, 2),
                            plan_drop_s=None if gate.plan_drop_s is None else round(gate.plan_drop_s, 2),
-                           cut_t=None if gate.t_cut is None else round(gate.t_cut, 2))
+                           cut_t=None if gate.t_cut is None else round(gate.t_cut, 2),
+                           rescue_kind=None if why_fail is None else why_fail.split(":")[0],
+                           pre_close_off_grip_mm=pre_close, abandoned=abandoned)
             if ds is not None:
                 # ⚠️ judge's fruit-off message names legs by T.phases, which restart at the hand-over: the leg named
                 # can be wrong there; the verdict isn't

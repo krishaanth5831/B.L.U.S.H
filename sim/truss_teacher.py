@@ -138,6 +138,34 @@ SETTLE_S = 0.2                             # v2 0.15-0.3 at the stalk before clo
 RELEASE_S = 0.5                            # jaw opening over the crate (v2's fixed 0.5)
 DROP_S = 0.65                              # v2 0.5-0.8
 HOLD_END_S = 0.3                           # short: identical frames at home froze the n10 ACT run (post-mortem §2)
+# --- v7 (K7 2026-11-29 evening: "go ahead with the new recording wih the deliberate wobbles at the stalk ... it will
+# be considered part of v7"). generate_truss.py --stalk-wobble sets V7_STALK_WOBBLE; default off, so every test,
+# hybrid run and earlier dataset keeps the teacher as it was. Two legs between the slide and the settle:
+#   wobble_at_stalk  the recorder's Noise holds the arm off the cut point (V7_SHORT_* / V7_ASIDE_*, faded in and
+#                    out) with half-strength AR noise on top, jaw open; the sag integrator is frozen there, so the
+#                    recorded label stays "the cut pose";
+#   align_at_stalk   no noise; done once the stalk sits at the jaw's cut point again, judged on the stalk in the jaw
+#                    (live, the same offset as eval_truss's aim off_grip_mm), not on joint distance (a stalk the open
+#                    jaw pushed aside would read as lined up). Then settle_at_stalk's SETTLE_S and the close, as before.
+# ⚠️ Why the line-up: the teacher closes on the clock (SETTLE_S after the slide, wherever the arm is); with wobbles
+# that records "close while off", the habit the 20k policy fails with (notes 31-32). Not lined up within
+# V7_ALIGN_MAX_S: meta["align_timed_out"], and generate_truss.judge rejects the episode (never "close anyway").
+V7_STALK_WOBBLE = False
+V7_ALIGN = False         # the line-up alone (no wobble): eval_truss --teacher-lineup, the v7 DAgger teacher (K7 2026-11-29
+#                          "do dagger on the 20k v6 policy"), so its close after a takeover also waits for the stalk
+# What the recorder pushes the arm to (truss_teacher._v7_offset, drawn per scene from its seed). First dry run (24
+# seeds, 2026-11-29 21:55): AR noise alone moved the stalk in the jaw only ~2-3 mm, mostly along the stalk, and
+# reached 8 mm short in 1 of 13 episodes, never "short and still", the 20k policy's failure. So: a HELD offset (the
+# executed command only; the label stays the cut pose), plus half-strength AR noise on top (NOISE_SCALE).
+V7_SHORT_SHARE = 0.5     # half the episodes short along the fingers, half aside (guess: the two failure kinds)
+V7_SHORT_MM = (4.0, 12.0)    # jaw held back along the fingers: 20k's lost cuts stop a median 8.2 mm short (notes 31)
+V7_ASIDE_X_MM = (2.0, 5.0)   # ... or aside, closing direction: 20k's never-cut closes |x| 3.5-5.8 mm (notes 32)
+V7_ASIDE_Y_MM = (4.0, 10.0)  # ... and along the stalk: their y 3.8-5.1 mm (notes 32); free (the stalk is long)
+V7_HOLD_S = (0.4, 0.9)       # held still: 27 of 35 lost cuts had levelled off before the close (notes 31); guess
+V7_FADE_S = 0.15             # in and out of the offset (generate_truss.Noise), so the arm isn't kicked; guess
+V7_ALIGN_Z_MM = 2.5      # guess from 20k's held cuts at the close (off_grip z median -0.8 mm; lost cuts -8.2 mm)
+V7_ALIGN_X_MM = 3.0      # guess from the same (|x| median 1.5 mm held)
+V7_ALIGN_MAX_S = 2.0     # guess: generous against the servo's return from ~1 cm (the arm moves ~1 cm in < 0.5 s)
 CLOSE_NORM = 1.0                           # the middle of expert.CLOSE_NORM (0-2)
 # --- closed loop ---
 # Lead of the commanded point along the path, norm units per frame. expert.JOINT_PEAK_NORM_S 60 /s = 2 per frame;
@@ -1407,6 +1435,13 @@ class TrussTeacher(tx.TrussPlanner):
                          lead=cart_lead(leg["approach"], leg["standoff_m"], APPROACH_M_S)))
         L.append(Leg("slide_in", n5(leg["slide"]), jaw=g_open, servo=True,
                      lead=cart_lead(leg["slide"], leg["slide_m"] + leg.get("meet_m", 0.0), CART_M_S)))
+        if V7_STALK_WOBBLE:                    # v7: pushed off at the stalk, then lined up again before the settle
+            self.v7_offset = self._v7_offset(np.asarray(leg["x_cut"], float))
+            self.v7_offset["frames"] = f(2 * V7_FADE_S + self.v7_offset["hold_s"])
+            L.append(Leg("wobble_at_stalk", hold=cut, jaw=g_open, servo=True, frames=self.v7_offset["frames"]))
+        if V7_STALK_WOBBLE or V7_ALIGN:
+            L.append(Leg("align_at_stalk", hold=cut, jaw=g_open, servo=True, frames=f(V7_ALIGN_MAX_S),
+                         until=self._lined_up))
         L.append(Leg("settle_at_stalk", hold=cut, jaw=g_open, servo=True, frames=f(SETTLE_S)))
         L.append(Leg("close_cut", hold=cut, jaw_to=(g_open, CLOSE_NORM), servo=True, frames=f(CLOSE_S)))
         L.append(Leg("squeeze", hold=cut, jaw=CLOSE_NORM, servo=True, frames=f(SQUEEZE_S)))
@@ -1500,6 +1535,87 @@ class TrussTeacher(tx.TrussPlanner):
         self.i, self.n_in_leg, self.n_total = 0, 0, 0
         self.s, self.I, self.stall, self.q_prev = 0.0, np.zeros(5), 0, None
         self.phases = []
+        self._v7_lined = False                 # v7: align_at_stalk saw the stalk lined up (per play of the plan)
+        self.meta.pop("align_timed_out", None)
+        self.meta.pop("v7_off_grip_mm", None)
+        if getattr(self, "v7_offset", None):   # into the attempt log (meta is replaced after _build_legs)
+            self.meta["v7_offset"] = self.v7_offset
+
+    def _v7_offset(self, x_cut):
+        """v7: the pose the recorder holds the arm at during wobble_at_stalk (generate_truss.Noise adds dq_norm to the
+        EXECUTED command; the recorded label stays the cut pose). Drawn per scene from its seed: short along the
+        fingers (the jaw backed out along gripper +z, so the stalk sits at -z, nearer the tips) or aside (gripper x
+        and y). stalk_in_jaw_mm: what off_grip_mm reads there if the stalk stays put. kind "none": no IK for it."""
+        rng = np.random.default_rng([int(self.info.get("seed", 0)), 0x7707])
+        hold = float(rng.uniform(*V7_HOLD_S))
+        if rng.random() < V7_SHORT_SHARE:
+            kind, d_g = "short", np.array([0.0, 0.0, rng.uniform(*V7_SHORT_MM)])
+        else:
+            kind = "aside"
+            d_g = np.array([rng.choice([-1.0, 1.0]) * rng.uniform(*V7_ASIDE_X_MM),
+                            rng.choice([-1.0, 1.0]) * rng.uniform(*V7_ASIDE_Y_MM), 0.0])
+        out = dict(kind=kind, hold_s=round(hold, 2), jaw_move_grip_mm=d_g.round(1).tolist(), dq_norm=[0.0] * 5)
+        o0, R0 = self.ik_free.fk(x_cut)
+        pt = truss_ik.cut_point_in_gripper(self.t["r"])
+        q_off = self._move_cut_point(x_cut, R0 @ (d_g / 1000), pt)
+        if q_off is None:
+            out["kind"] = "none"
+            return out
+        o1, R1 = self.ik_free.fk(q_off)
+        out["stalk_in_jaw_mm"] = (-(R0.T @ ((o1 + R1 @ pt) - (o0 + R0 @ pt))) * 1000).round(1).tolist()
+        cut_n = self.fm.rad_to_norm(np.r_[x_cut, 0])[:5]
+        off_n = self.fm.rad_to_norm(np.r_[q_off, 0])[:5]
+        out["dq_norm"] = (off_n - cut_n).round(3).tolist()
+        return out
+
+    def _move_cut_point(self, q, delta, pt, n=6, tol_m=0.0005):
+        """v7: joint pose (rad) with the jaw's CUT POINT (pt, gripper frame) moved by delta (world, m) from pose q,
+        orientation free: damped least squares on the cut point's own Jacobian. (_move_point steers the gripper body's
+        origin: with the wrist free to turn, the cut point then moved 2-3x the asked offset sideways, dry run 2,
+        2026-11-29.) Works on the planning copy (self.chk) and puts its pose back afterwards (dry run 2: one of 10
+        seeds then planned another release: the search reads that copy). None if it can't follow within tol_m."""
+        m, d = self.chk.m, self.chk.d
+        b = m.body("arm/gripper").id
+        dadr = [m.jnt_dofadr[m.joint("arm/" + j).id] for j in arm_map.JOINTS[:5]]
+        saved = d.qpos.copy()
+        try:
+            d.qpos[self.chk.adr] = q
+            mujoco.mj_fwdPosition(m, d)
+            p0 = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+            x = np.asarray(q, float).copy()
+            for u in np.linspace(0, 1, n + 1)[1:]:
+                goal = p0 + np.asarray(delta) * u
+                for _ in range(8):
+                    pw = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+                    jacp = np.zeros((3, m.nv))
+                    mujoco.mj_jac(m, d, jacp, None, pw, b)
+                    J = jacp[:, dadr]
+                    x = np.clip(x + J.T @ np.linalg.solve(J @ J.T + 1e-6 * np.eye(3), goal - pw), self.lo, self.hi)
+                    d.qpos[self.chk.adr] = x
+                    mujoco.mj_fwdPosition(m, d)
+            pw = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+            return x if float(np.linalg.norm(p0 + np.asarray(delta) - pw)) <= tol_m else None
+        finally:
+            d.qpos[:] = saved
+            mujoco.mj_fwdPosition(m, d)
+
+    def _lined_up(self):
+        """v7 (align_at_stalk's until): the stalk's cut point, live as it hangs now, at the jaw's cut point: in the
+        gripper frame (x closing direction, y along the stalk, z along the fingers, + deeper than the blade) |x| and |z|
+        within V7_ALIGN_*. Keeps the last offset in meta["v7_off_grip_mm"].
+        ⚠️ Reads d_live / m_live: generate_truss.play rebinds them to the scene being played (new_scene builds new
+        MjModel/MjData objects, so the ones the teacher planned on go stale after a rebuild)."""
+        d = self.d_live
+        m = getattr(self, "m_live", None) or self.m
+        gid = m.body("arm/gripper").id
+        R = d.xmat[gid].reshape(3, 3)
+        jaw = d.xpos[gid] + R @ truss_ik.cut_point_in_gripper(self.t["r"])
+        p, _ = ts.cut_target_now(self.t, d, m, self.meta.get("cut_u", 0.5))
+        x, y, z = (R.T @ (np.asarray(p) - jaw) * 1000).tolist()
+        self.meta["v7_off_grip_mm"] = [round(x, 1), round(y, 1), round(z, 1)]
+        ok = abs(x) <= V7_ALIGN_X_MM and abs(z) <= V7_ALIGN_Z_MM
+        self._v7_lined = self._v7_lined or ok
+        return ok
 
     @property
     def done(self):
@@ -1548,7 +1664,10 @@ class TrussTeacher(tx.TrussPlanner):
         else:
             target = ref = g.hold
             prog = min(1.0, (self.n_in_leg + 1) / g.frames)
-        if g.servo:
+        if g.servo and g.name == "wobble_at_stalk":
+            pass                               # v7: frozen while the recorder pushes the arm (SAG_KI 0.15/frame would
+            #                                    wind up ~-noise within ~7 frames and the label would carry it)
+        elif g.servo:
             # the sag correction on the cross-track error (path point nearest the arm minus the arm), not on the lead
             self.I = np.clip(self.I + expert.SAG_KI * (ref - q), -expert.SAG_MAX_NORM, expert.SAG_MAX_NORM)
         else:
@@ -1568,6 +1687,8 @@ class TrussTeacher(tx.TrussPlanner):
             if at_end and (close or self.stall >= STALL_FRAMES):
                 self._next_leg()
         elif self.n_in_leg >= g.frames or (g.until is not None and g.until()):
+            if g.name == "align_at_stalk" and not self._v7_lined:     # v7: the line-up never came (judge rejects)
+                self.meta["align_timed_out"] = True
             self._next_leg()
         if not self.done and self.n_total >= MAX_S * FPS:
             self.meta.update(frames=self.n_total, seconds=round(self.n_total / FPS, 2), timed_out=True)

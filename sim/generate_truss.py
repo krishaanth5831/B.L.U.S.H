@@ -56,6 +56,7 @@ import scene  # noqa: E402
 import truss_expert as tx  # noqa: E402
 import truss_scene as ts  # noqa: E402
 import truss_target as ttg  # noqa: E402
+import truss_ik  # noqa: E402
 import truss_teacher as tt  # noqa: E402
 
 # ⚠️ Not harvest/harvest.env's TASK: that string is the real rig's single-fruit placeholder. Truss harvesting
@@ -96,8 +97,18 @@ NOISE_SHARE = 0.5                # share of teacher episodes with noise (post-mo
 # No noise at the stalk, at the crate or going home (the judge wants the arm within START_TOL_NORM of the start pose
 # 0.3 s after the return); half on the slide (2 cm pushes there failed 4 of 18 in check_teacher.py push).
 NOISE_OFF = {"settle_at_stalk", "close_cut", "squeeze", "settle_above", "lower", "release", "drop", "lift", "return",
-             "hold_end"}   # settle_above, lift: the v6 teacher's (truss_teacher V6_*)
-NOISE_SCALE = {"slide_in": 0.5}
+             "hold_end", "align_at_stalk"}
+# settle_above, lift: the v6 teacher's (truss_teacher V6_*); align_at_stalk: v7's line-up, where the arm must come
+# back onto the stalk undisturbed
+NOISE_SCALE = {"slide_in": 0.5, "wobble_at_stalk": 0.5}   # wobble: half-strength AR on top of v7's held offset
+# v7 (--stalk-wobble, K7 2026-11-29): in wobble_at_stalk the executed command = label + the teacher's held offset
+# (truss_teacher.v7_offset["dq_norm"], short or aside) + the AR noise, all faded in and out over V7_FADE_S at the
+# leg's ends, so the arm isn't kicked with the open jaw around the stalk and ends the leg back near the label.
+# (First dry run with AR noise alone, 1.0, half a sine: the stalk moved only ~2-3 mm in the jaw; truss_teacher V7_*.)
+NOISE_WINDOW = ("wobble_at_stalk",)
+# Legs where the recorder notes the stalk's offset in the jaw (--stalk-trace; close_off_grip_mm always): the open jaw
+# at the stalk, before the close
+STALK_LEGS = ("slide_in", "wobble_at_stalk", "align_at_stalk", "settle_at_stalk", "close_cut")
 # --retries (teacher v5, 2026-11-18): a scene whose dry run fails gets the teacher's next plan (TrussTeacher.next_plan),
 # up to this many more dry runs. ⚠️ The teacher's model of where a dropped truss lands is off by 42-131 mm against the
 # 5-33 mm of room it plans for (post-mortem §6.11, 2026-11-17), so the dry run is the judge of a release: a truss that
@@ -184,15 +195,28 @@ class Noise:
         self.rng = np.random.default_rng([seed, episode, 0xDA27])
         self.n = np.zeros(5)
         self.max = 0.0
+        self.leg, self.i_leg = None, 0         # NOISE_WINDOW: frames into the current leg
+        self.v7 = None                         # play() sets the teacher's v7_offset (dict: dq_norm, frames)
 
     def __call__(self, leg, act):
         # the process steps every frame, also where it's switched off, so a leg's noise doesn't depend on the last
         self.n = self.rho * self.n + self.sigma * np.sqrt(1 - self.rho ** 2) * self.rng.normal(size=5)
+        if leg != self.leg:
+            self.leg, self.i_leg = leg, 0
         k = 0.0 if leg in NOISE_OFF else NOISE_SCALE.get(leg, 1.0)
+        held = np.zeros(5)
+        if leg in NOISE_WINDOW:                # v7: the held offset + AR, faded in and out (trapezoid)
+            v7 = self.v7 or {}
+            n_win = max(1, int(v7.get("frames") or 1))
+            n_fade = max(1, int(round(tt.V7_FADE_S * expert.FPS)))
+            w = float(np.clip(min((self.i_leg + 0.5) / n_fade, (n_win - self.i_leg - 0.5) / n_fade), 0.0, 1.0))
+            k *= w
+            held = w * np.asarray(v7.get("dq_norm") or np.zeros(5), float)
+        self.i_leg += 1
         out = dict(act)
-        for j, v in zip(expert.arm_map.JOINTS[:5], k * self.n):
+        for j, v in zip(expert.arm_map.JOINTS[:5], k * self.n + held):
             out[f"{j}.pos"] += float(v)
-        self.max = max(self.max, float(np.abs(k * self.n).max()))
+        self.max = max(self.max, float(np.abs(k * self.n + held).max()))
         return out
 
 
@@ -278,6 +302,9 @@ def judge(robot, plan, t0, watch):
                                             mujoco.mjtWarning.mjWARN_BADQVEL))
     if bad:
         return False, f"{bad} physics warnings"
+    if getattr(plan, "meta", {}).get("align_timed_out"):        # v7 (--stalk-wobble): never "close anyway"
+        return False, (f"v7: the stalk never lined up in the jaw within {tt.V7_ALIGN_MAX_S} s "
+                       f"(last offset {plan.meta.get('v7_off_grip_mm')} mm)")
     cut = robot.cutters[k]
     if cut.cut_t is None:
         return False, f"target never cut (blade squeeze peak {cut.peak['squeeze']:.1f} N of {cut.cut_force:.1f})"
@@ -361,10 +388,36 @@ def hold_plan(robot, rng):
                        dict(hold=True, frames=n, seconds=round(n / expert.FPS, 2)))
 
 
-def play(robot, plan, on_frame=None, realtime=False, noise=None):
+def stalk_offset_mm(robot, u):
+    """The target's cut point (live) seen from the jaw's cut point in the gripper frame, mm: x closing direction, y
+    along the stalk, z along the fingers (+ deeper than the blade). The same as eval_truss's aim off_grip_mm and the
+    v7 teacher's line-up (truss_teacher._lined_up)."""
+    t = robot.info["trusses"][robot._tgt_k]
+    gid = robot.m.body("arm/gripper").id
+    R = robot.d.xmat[gid].reshape(3, 3)
+    jaw = robot.d.xpos[gid] + R @ truss_ik.cut_point_in_gripper(t["r"])
+    p, _ = ts.cut_target_now(t, robot.d, robot.m, u)
+    return (R.T @ (np.asarray(p) - jaw) * 1000).round(1).tolist()
+
+
+def play(robot, plan, on_frame=None, realtime=False, noise=None, stalk_trace=False):
     """Plays a plan from the scene's start frame; returns (t0, Watch). realtime: paced at FPS (a window to watch).
-    noise (--teacher): the arm executes noise(leg, label); on_frame gets the clean label, which the dataset records."""
+    noise (--teacher): the arm executes noise(leg, label); on_frame gets the clean label, which the dataset records.
+    Notes in plan.meta (the attempt log's "plan"): close_off_grip_mm, the stalk's offset in the jaw at the first frame
+    of close_cut; stalk_trace (stalk_trace=True): [leg number in STALK_LEGS, x, y, z] per frame at the open jaw."""
     plan.reset()
+    if hasattr(plan, "d_live"):
+        # ⚠️ robot.new_scene builds new MjModel/MjData objects (so101_mujoco._build); the teacher was planned on the
+        # first build, and anything it reads live (v7's line-up, the v6 jaw's lowering) must follow the one played
+        plan.d_live, plan.m_live = robot.d, robot.m
+    if noise is not None:
+        noise.v7 = getattr(plan, "v7_offset", None)      # v7's held offset at the stalk (truss_teacher._v7_offset)
+    meta = getattr(plan, "meta", None)
+    track = isinstance(meta, dict) and robot._tgt_k is not None
+    if track:
+        meta.pop("close_off_grip_mm", None)
+        if stalk_trace:
+            meta["stalk_trace"] = []
     watch = Watch(robot)
     t0 = robot.d.time
     obs = None
@@ -372,6 +425,12 @@ def play(robot, plan, on_frame=None, realtime=False, noise=None):
         t_f = time.time()
         state = robot._present_norm() if obs is None else [obs[f"{j}.pos"] for j in expert.arm_map.JOINTS]
         leg = getattr(plan, "leg", None)
+        if track and leg in STALK_LEGS and robot.cutters[robot._tgt_k].cut_t is None:
+            off = stalk_offset_mm(robot, meta.get("cut_u", robot.cut_u))
+            if leg == "close_cut":
+                meta.setdefault("close_off_grip_mm", off)
+            elif stalk_trace:
+                meta["stalk_trace"].append([STALK_LEGS.index(leg)] + off)
         act = plan.act(state)
         sent = robot.send_action(act if noise is None else noise(leg, act))
         if noise is not None:
@@ -392,6 +451,14 @@ def main():
     ap.add_argument("--seed-start", type=int, default=200000)
     ap.add_argument("--seeds", type=pathlib.Path, default=None,
                     help="seeds from a file instead of --seed-start upward: one per line, or jsonl rows with 'seed'")
+    ap.add_argument("--stalk-wobble", action="store_true",
+                    help="--teacher, dataset v7 (K7 2026-11-29): the arm is pushed off the cut point at the stalk "
+                         "(leg wobble_at_stalk, NOISE_SCALE x the episode's noise, faded in and out), then the jaw "
+                         "closes only once the stalk is lined up in it again (truss_teacher.V7_*); needs noisy "
+                         "episodes (--noise-share; v7: 1.0) for any wobble at all")
+    ap.add_argument("--stalk-trace", action="store_true",
+                    help="note the stalk's offset in the jaw every frame of the open jaw at the stalk "
+                         "(the attempt log's plan.stalk_trace; for trials, not needed for a recording)")
     ap.add_argument("--retries", type=int, default=0,
                     help=f"--teacher: dry runs after a failed one, each with the teacher's next plan (v5: {RETRIES})")
     ap.add_argument("--watch", action="store_true",
@@ -434,6 +501,10 @@ def main():
                     help="finalize a dataset every N kept episodes, into <repo-id>_p00, _p01, ... (merge them after "
                          "with lerobot's aggregate); a killed run then keeps its finished parts. 0 = one dataset")
     a = ap.parse_args()
+    if a.stalk_wobble:
+        if not a.teacher:
+            sys.exit("--stalk-wobble is the v7 teacher's: add --teacher")
+        tt.V7_STALK_WOBBLE = True
     if a.world:
         ts.set_world(a.world)
     if a.no_yolo:
@@ -595,7 +666,8 @@ def main():
                         # ⚠️ the plan is chosen on CLEAN dry runs: with the noise in this loop the noise draw would
                         # pick which plan gets recorded, a coin-flip the camera can't see (post-mortem R2; review
                         # 2026-11-18). The noise comes after, on the chosen plan only.
-                        t0, watch = play(robot, plan, realtime=a.watch and a.dry, noise=None)
+                        t0, watch = play(robot, plan, realtime=a.watch and a.dry, noise=None,
+                                         stalk_trace=a.stalk_trace)
                         ok, why = judge(robot, plan, t0, watch)
                         m_ = plan.meta
                         tries.append(dict(ok=ok, why=why, phase=m_.get("phase"), neighbours=m_["neighbours"],
@@ -618,7 +690,8 @@ def main():
                         robot.new_scene(seed, log=False)
                         robot.get_observation()
                         noise = Noise(a.noise, NOISE_RHO, seed, attempts)
-                        t0, watch = play(robot, plan, realtime=a.watch and a.dry, noise=noise)
+                        t0, watch = play(robot, plan, realtime=a.watch and a.dry, noise=noise,
+                                         stalk_trace=a.stalk_trace)
                         ok, why = judge(robot, plan, t0, watch)
                         tries.append(dict(ok=ok, why=why, noisy=True, phase=plan.meta.get("phase"),
                                           strain=watch.strain()))
@@ -687,7 +760,7 @@ def main():
                     time.sleep(max(0.0, 1 / expert.FPS - (time.time() - t_f)))
                 return cur["obs"]
 
-            t0, watch = play(robot, plan, on_frame=frame,
+            t0, watch = play(robot, plan, on_frame=frame, stalk_trace=a.stalk_trace,
                              noise=None if noise is None else Noise(a.noise, NOISE_RHO, seed, attempts))
             ok, why = judge_hold(robot, watch) if hold else judge(robot, plan, t0, watch)
             rec["strain"] = watch.strain()
