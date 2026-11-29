@@ -58,6 +58,9 @@ class SO101MujocoConfig(RobotConfig):
     # The cut-and-hold jaw (scene.JAWS): "v5" the fin-ray-ladder jaw with blade + pads on the 16 mm tips (every dataset
     # and policy so far), "v6" the rigid jaw with blade + clamp pads along a 36 mm zone (K7 2026-11-24).
     jaw: str = "v5"
+    # decide each scene with THIS jaw in the model, show `jaw` (truss_scene.build show_jaw; K7 2026-11-29: a v5 policy
+    # on the v6 jaw, on the v5 test lists, where the jaw changes the ripe truss in some seeds). None = `jaw` itself
+    layout_jaw: str | None = None
     # Each scene starts this many degrees (uniform, per arm joint, drawn from the seed) off the start pose, so a policy
     # learns "see the truss, then reach" rather than one fixed first move (SockBot's ghost-sock lesson). 0 = exact.
     # A draw that leaves the arm too close to itself or to anything else is drawn again (so101_mujoco.START_CLEAR_*):

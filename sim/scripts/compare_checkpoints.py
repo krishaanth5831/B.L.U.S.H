@@ -23,7 +23,8 @@ def newest(step, scenes):
     for f in sorted(EVAL.glob(f"{RUN}_{step}_*.jsonl"), key=lambda p: p.stat().st_mtime):
         rows = [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
         summ = [r for r in rows if r.get("summary")]
-        if summ and summ[-1].get("scenes") == scenes:
+        if summ and summ[-1].get("scenes") == scenes and (summ[-1].get("jaw") or "v5") == "v5" \
+                and not summ[-1].get("infer"):                 # the policy as trained, on the v5 jaw
             best = (f, {r["seed"]: r for r in rows if not r.get("summary") and not r.get("hold")}, summ[-1])
     return best
 

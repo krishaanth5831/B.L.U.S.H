@@ -243,7 +243,7 @@ LAYOUT_TRIES = 4                 # layouts drawn per seed until one has a reacha
                                  # of single draws had none (12 of 30 dry-run seeds "no target", 2026-11-03)
 
 
-def build(seed=0, arm=True, hold=False, base_mount=False, jaw="v5", mounts=None, show_mounts=None):
+def build(seed=0, arm=True, hold=False, base_mount=False, jaw="v5", mounts=None, show_mounts=None, show_jaw=None):
     """Full truss scene. Ripeness is set after the layout: 1-2 of the trusses with a cut pose are ready,
     the others are almost-ready decoys or unripe (STAGE_P). Colours go on the model, not in the XML.
     The layout is drawn again (sub-seeds [seed, 1], [seed, 2], ...) while none of its trusses is reachable.
@@ -260,19 +260,26 @@ def build(seed=0, arm=True, hold=False, base_mount=False, jaw="v5", mounts=None,
         longer the `mounts` ones. So a recording made with it (dataset v6's 600 new episodes, every policy test
         with --layout-rig) has the shown brackets in its physics; only a re-make of logged states has them as
         pictures alone. Misread once, 2026-11-27: own_sim_measurements.md section 29.
-    jaw: the arm's cut-and-hold jaw, "v5" or "v6" (scene.JAWS; K7 2026-11-24)."""
+    jaw: the arm's cut-and-hold jaw, "v5" or "v6" (scene.JAWS; K7 2026-11-24).
+    show_jaw: the jaw to SHOW instead, after the scene was decided with `jaw` (K7 2026-11-29: the v5-trained policy
+        on the v6 jaw, on the v5 test lists). The jaw is in the model when the ripe truss is picked
+        (truss_expert.approach_ok, _touching_arm), so with v6 from the start 7 of the first 49 heldout_v5 seeds
+        ripened another truss (whatif/jaw_scene_check.py). Plants, ripeness and every shared joint's state carry over
+        by name; the jaw's own joints (v5 fin-ray hinges, v6 pad slides) start at rest.
+        ⚠️ Nothing re-checks that the shown jaw is clear of the plants at the start pose (judged with `jaw`)."""
     global JAW
     JAW = jaw
     mounts = (("base",) if base_mount else ()) if mounts is None else tuple(mounts)
     for j in range(LAYOUT_TRIES if arm and not hold else 1):
         out = _build_once(seed, arm, np.random.default_rng(seed if j == 0 else [seed, j]), hold, mounts,
-                          None if show_mounts is None else tuple(show_mounts))
+                          None if show_mounts is None else tuple(show_mounts),
+                          show_jaw if show_jaw not in (None, jaw) else None)
         if out[2]["ready"]:
             break
     return out
 
 
-def _build_once(seed, arm, rng, hold=False, mounts=(), show_mounts=None):
+def _build_once(seed, arm, rng, hold=False, mounts=(), show_mounts=None, show_jaw=None):
     static, parts, trusses = vines_xml(rng)
     plain = static
     static = static + [scene.cam_mount_xml(n) for n in mounts]
@@ -321,7 +328,42 @@ def _build_once(seed, arm, rng, hold=False, mounts=(), show_mounts=None):
         for f, r in zip(t["fruit"], rip):
             f["ripeness"] = r
             m.geom_rgba[m.geom(f["geom"]).id] = tm.RIPENESS_RGBA[r]
-    if show_mounts is not None and show_mounts != mounts:
+    if show_jaw is not None:
+        # another jaw: different joints and constraints (v5's fin-ray hinges + pins, v6's pad slides), so the state
+        # carries over BY NAME; the brackets are the shown ones if given, else the deciding ones
+        global JAW
+        keep, JAW = JAW, show_jaw
+        try:
+            m2, d2 = _compose(plain + [scene.cam_mount_xml(n) for n in (show_mounts or mounts)], parts, arm)
+        finally:
+            JAW = keep
+        def keys(mm):
+            # ⚠️ the trusses' and fruit's free joints have no names (25 in seed 9970008): key those by body + order
+            out, seen = {}, {}
+            for j in range(mm.njnt):
+                body = mm.body(mm.jnt_bodyid[j]).name
+                n = seen[body] = seen.get(body, -1) + 1
+                out[mm.joint(j).name or f"{body}#{n}"] = j
+            return out
+        k1 = keys(m)
+        for key, j in keys(m2).items():
+            j1 = k1.get(key)
+            if j1 is None:
+                continue                               # the jaw's own joints: at rest
+            nq, nv = {0: (7, 6), 1: (4, 3)}.get(int(m2.jnt_type[j]), (1, 1))     # free, ball, else slide/hinge
+            a2, a1 = m2.jnt_qposadr[j], m.jnt_qposadr[j1]
+            d2.qpos[a2:a2 + nq] = d.qpos[a1:a1 + nq]
+            v2, v1 = m2.jnt_dofadr[j], m.jnt_dofadr[j1]
+            d2.qvel[v2:v2 + nv] = d.qvel[v1:v1 + nv]
+        for i in range(m2.neq):
+            try:
+                d2.eq_active[i] = d.eq_active[m.eq(m2.eq(i).name).id]
+            except KeyError:
+                pass
+        for f in (f for t in trusses for f in t["fruit"]):
+            m2.geom_rgba[m2.geom(f["geom"]).id] = m.geom_rgba[m.geom(f["geom"]).id]
+        m, d = m2, d2
+    elif show_mounts is not None and show_mounts != mounts:
         # the same plants and arm with other brackets: joints, constraints and state carry over one to one
         m2, d2 = _compose(plain + [scene.cam_mount_xml(n) for n in show_mounts], parts, arm)
         assert (m2.nq, m2.nv, m2.neq) == (m.nq, m.nv, m.neq)

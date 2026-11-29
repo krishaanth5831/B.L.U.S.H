@@ -103,6 +103,7 @@ import rescue  # noqa: E402
 import truss_ik  # noqa: E402
 import truss_expert as tx  # noqa: E402
 import truss_scene as ts  # noqa: E402
+import scene  # noqa: E402
 import truss_target as ttg  # noqa: E402
 import truss_teacher as tt  # noqa: E402
 
@@ -464,6 +465,16 @@ def main():
                          "training scenes were decided with rig base, so a trio policy's test on them needs "
                          "--layout-rig base, or a seed can ripen another truss than the recorded one.")
     ap.add_argument("--hold-seed-start", type=int, default=HOLD_SEED_START)
+    ap.add_argument("--jaw", choices=scene.JAWS, default="v5",
+                    help="the arm's cut-and-hold jaw (scene.JAWS): v5 = the fin-ray-ladder jaw of every dataset and "
+                         "policy so far; v6 = the rigid jaw with clamp pads along a 36 mm zone (K7 2026-11-24, not "
+                         "printed). ⚠️ A policy trained on v5 data has never seen v6 in its claw camera and aims for "
+                         "v5's blade, so a v6 score mixes the jaw's hold with that (K7 2026-11-29: try the 20k policy "
+                         "with it). ⚠️ The builder picks the ripe truss with the jaw in the model "
+                         "(whatif/jaw_scene_check.py says per seed whether v6 changes the scene): add --layout-jaw v5")
+    ap.add_argument("--layout-jaw", choices=scene.JAWS, default=None,
+                    help="decide every scene with THIS jaw in the model, run it with --jaw (SO101MujocoConfig."
+                         "layout_jaw), so a v5 test list keeps its scenes on another jaw")
     a = ap.parse_args()
     if a.world:
         ts.set_world(a.world)
@@ -638,7 +649,7 @@ def main():
     robot = SO101Mujoco(SO101MujocoConfig(
         id="sim", seed=a.seed_start, viewer=not a.headless, overlay="yolo" if yolo else "true_box", realtime=False,
         fps=expert.FPS, domain_rand=not a.no_dr, settle_s=1.0, snap_to_first_action=False,
-        yolo_weights=yolo, state_log_dir=None, rig=rig, layout_rig=a.layout_rig))
+        yolo_weights=yolo, state_log_dir=None, rig=rig, layout_rig=a.layout_rig, jaw=a.jaw, layout_jaw=a.layout_jaw))
     robot.connect()
     ds, kept, rec_gate = None, 0, None
     if a.record:
@@ -728,6 +739,9 @@ def main():
             nb_hand, n_rec = None, 0
             noise =gt.Noise(a.noise, gt.NOISE_RHO, seed, 1000 + len(results)) if a.noise > 0 else None
             p_cut, _ = ts.cut_target_now(t_info, robot.d, robot.m, robot.cut_u)
+            # ⚠️ the jaw point the aim measures use: the planner sets truss_ik's jaw from the model it plans on, which
+            # with --layout-jaw is the DECIDING jaw, not the one the arm carries
+            truss_ik.set_jaw(scene.jaw_of(robot.m))
             grip = truss_ik.cut_point_in_gripper(t_info["r"])
             gid = robot.m.body("arm/gripper").id
             closest = closest_live = np.inf
@@ -741,6 +755,8 @@ def main():
             gate = rescue.Gate(robot, k, T, watch) if a.trigger == "failing" else None
             why_fail, t_fail, false_alarm, where_hand = None, None, None, None
             t0, t_crate, gave_up = robot.d.time, None, False
+            if scene.jaw_of(robot.m) != a.jaw:                # --jaw: the built model must carry the asked jaw
+                sys.exit(f"⚠️ seed {seed}: the scene carries jaw {scene.jaw_of(robot.m)}, not --jaw {a.jaw}")
             vid = None
             if a.video is not None:
                 a.video.mkdir(parents=True, exist_ok=True)
@@ -1038,7 +1054,7 @@ def main():
                            finisher_n_action_steps=None if fin_path is None else getattr(fcfg, "n_action_steps", None),
                            finisher_ensemble=None if fin_path is None else fcfg.temporal_ensemble_coeff,
                            crate=[list(ts.CRATE_CENTRE), list(ts.CRATE_SIZE)],   # which world: the crate changes
-                           world=ts.world_name(), layout_rig=a.layout_rig,
+                           world=ts.world_name(), layout_rig=a.layout_rig, jaw=a.jaw, layout_jaw=a.layout_jaw,
                            trigger=a.trigger if a.hybrid else None, teacher_drives=a.teacher_drives,
                            infer=infer, clean_cut=sum(bool(r.get("clean_cut")) for r in results),
                            cmd_clipped=sum(r.get("cmd_clipped", 0) for r in results), clip_actions=a.clip_actions,

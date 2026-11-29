@@ -45,7 +45,10 @@ def load(run, scenes=25):
         kind = "hybrid" if summ[-1].get("hybrid") else "alone"
         if kind == "hybrid" and (summ[-1].get("teacher_drives") or summ[-1].get("trigger") != "failing"):
             continue                                   # the teacher-alone check and the old fixed hand-over
-        key = (step, summ[-1].get("infer") or "", guards(summ[-1]))
+        # a test on another jaw than v5 (eval_truss.py --jaw, 2026-11-29) gets its own row, as a changed inference does
+        jaw = summ[-1].get("jaw") or "v5"
+        infer = ", ".join(x for x in (summ[-1].get("infer") or "", f"jaw {jaw}" if jaw != "v5" else "") if x)
+        key = (step, infer, guards(summ[-1]))
         out[key][kind] = summ[-1]
         if kind == "hybrid":
             resc = [r for r in rows if not r.get("summary") and r.get("rescued")]
