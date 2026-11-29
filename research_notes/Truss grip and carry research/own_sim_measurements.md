@@ -1470,3 +1470,36 @@ jobs_day2.txt, logs; git-ignored, so the results are repeated here).
   toward targets far along the row, which fits a policy that follows target position only part of the way (cue
   test above). Suggestive, not proven. The v6 recording already put 305 of its ~540 new episodes in the row's far
   cells (x2/x3, 34-48 cm), so "more far episodes" alone is not proven to fix it.
+
+## 33. Dataset v7: wobble at the stalk + DAgger (2026-11-29 night; owner: "go ahead with the new recording wih the deliberate wobbles at the stalk ... part of v7", "i want about 200 dagger episodes where first the policy fails ... then the teacher steps in", "300 of the wobbly episodes, 300 dagger episodes")
+
+Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each result). v7 = v6's 1,398 + ~300 + ~300.
+
+- **The teacher alone** on the same 200 held-out scenes (heldout_v5 / v5b, `--teacher-drives`): 96/100 and 92/100
+  (new rule), never cut 0-1 in EITHER half of the row (20k never cuts ~40 % of far-half trusses). The far half is a
+  learning problem, not missing or poor demonstrations. Its failures: 11 of 12 a fruit off.
+- **When the policy looks:** every test ran `--n-action-steps 100` (one look per 3.3 s); the close falls 1.5-2 s after
+  the look at frame 100 in nearly every scene, so the close is decided before the stalk. 20k at 25: 58/100 vs 57
+  (41 scenes churn, no gain: far half better, near half worse). The DAgger runs use 25.
+- **Both teacher recipes close lined up** (dry runs, 24 seeds): stalk within 1.5 mm of the jaw's cut point at the
+  close, so v6's noisy half never recorded "close while off". The v6 teacher closes on the clock (SETTLE_S), so a
+  wobble needs a line-up before the close: v7's teacher (`truss_teacher.V7_*`, `generate_truss --stalk-wobble`):
+  wobble_at_stalk = a HELD offset of the executed command (60 % short 4-12 mm along the fingers, else aside 2-5 mm x
+  / 4-10 mm along the stalk; hold 0.4-0.9 s, faded 0.15 s; half-strength AR noise on top; sag integrator frozen; the
+  recorded label stays the cut pose) -> align_at_stalk (no noise, until the stalk is within 3 mm x / 2.5 mm z in the
+  jaw, live; 2 s timeout REJECTS the episode) -> settle 0.2 s -> close. AR noise alone (first try) moved the stalk
+  only 2-3 mm, short-and-still never. Fixed on the way: the offset IK wrote the planning copy (one seed planned
+  another release) and steered the body origin (aside offsets 2-3x); `generate_truss.play` now rebinds the teacher's
+  live MjData (new_scene builds new objects).
+- **Wobble trial part p00:** 25 kept of 41 scenes in 53 min (2.1 min/episode, as v6), peak 3.9 GB, 1.1 GB;
+  `v6_check.py parts` storage/gate/cue PASS (its quota check reads v6's plans: not for v7). In the stored data the arm
+  sits ~|offset| off the cut pose during the hold (median ratio 1.05) while the label stays near it. Short offsets
+  were kept less often (8 of 12 vs 17 of 20: shoulder stalls) -> 60 % short for the full run.
+- **DAgger** (`eval_truss --hybrid --rejoin --trigger failing --pre-close-mm 6 --teacher-lineup --abandon-unkeepable
+  --record`, 20k at 25): the teacher takes over when the gate fires (stuck 4 s / late / pre-close: the policy closing
+  with the stalk > 6 mm short) and finishes; recorded from the hand-over on; kept only if the judge passes. Trial, 40
+  fresh scenes: 10 kept (25 %), all from "stuck"; 14 scenes the policy did alone. Against the policy alone on the same
+  scenes: 10 of 14 stuck takeovers never cut alone, 4 cut only after 15-30 s of hovering (normal: 6 s). Pre-close
+  fired twice, neither kept (one resync went back to the standoff: now it always slides on).
+- **Full run started 23:33** (commit cffb0ea): wobble p01-p11 (seed_plan_v7, 275 episodes, 11 cells level; x2z2 has no
+  census seeds left) + DAgger p00-p11 (25 kept each, seeds 10310000 + 10000 N), 3 jobs at a time.
