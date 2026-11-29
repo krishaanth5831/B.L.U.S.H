@@ -1358,3 +1358,34 @@ has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voo
     after-the-fact lift; a fresh set (heldout_v5b.jsonl) would give an untouched number. Not run.
   - ⚠️ The start guard took all 20 holds at every step, so the policy's own behaviour in a nothing-ripe scene is
     still untested.
+
+## 31. Day 1 of the experiment plan (2026-11-29 afternoon; owner: "start the day 1 stuff")
+
+Plan, predictions (written before each result) and raw results: `outputs/notes/2026-11-29_day1/` (PLAN.md,
+PREDICTIONS.md; git-ignored, so the results are repeated here). Papers: `reports/Harvest policy failures and
+fixes.md` (four research tracks, ranked list of 16 experiments). Baseline: act_teacher_v6b64 20k, 49/100.
+
+- **Funnel from the four 100-scene logs** (each truss counted once; "lost at the cut" = not in the jaw 0.5 s after
+  the cut and never in the crate): lost at the cut 13 / 7 / 24 / 37 (15k/20k/25k/30k); cut + held but not delivered
+  10 / 13 / 10 / 9; never cut 36 / 25 / 29 / 28. The slide after 20k is the truss lost at the cut. Lost cuts' stalk
+  offset along the fingers at the cut (`aim_cut.off_grip_mm` z, + = deeper than the blade), median: -6.8 / -1.6 /
+  -4.3 / -8.3 mm against about 0 for held cuts; more lost cuts come on a second closing (6/4/8/15 of the lost, the
+  overlapping count). Leading reading: the jaw closes before the stalk is deep. ⚠️ Not yet separated from "the arm
+  stops short" or "off to one side" (PREDICTIONS.md 5b). The slide sits on s0 targets (s0 success 17/27/11/8 of 41).
+- **The 20 scenes 20k cut but didn't deliver, replayed with video + trace** (`sim/scripts/drop_autopsy.py`,
+  videos `outputs/videos/eval_truss_v6b64_020000_dropped/`): 14 repeat, 3 succeed, 1 doesn't cut. Of the 16 that
+  fail again: 7 lie across a crate wall with 1-2 fruit outside (released over the crate; 5 over the far-right wall
+  of the side view), 6 fall out at the cut with the jaw still shut (the arm then carries an empty jaw to the crate
+  and opens it there), 1 slips near the crate, 1 loses 3 fruit at the release, 1 opens 35 cm up.
+- **The 20k policy on the v6 jaw** (K7's test; `eval_truss.py --jaw v6 --layout-jaw v5`: scenes decided with v5,
+  because with v6 from the start 15 of the 100 seeds ripen another truss or other plants,
+  `whatif/jaw_scene_check.py`): **2/100, cut 7.** v6's cutting point sits 21.5 mm further back along the fingers
+  than v5's (`truss_ik.cut_point_in_gripper`), and the policy stops with the stalk a median 24 mm in front of it.
+  Of the 20 v5 drops it cut 3 (2 fell at the cut, 1 cut at 43.5 s still held at the time-out). So this test does
+  not say whether v6 holds better. Teacher-driven catch map (24-25 Nov, success out of 9): v6 more forgiving
+  off-centre but patchy (table in PREDICTIONS.md section 1).
+- **Blend of 15k + 20k + 25k weights** (`sim/scripts/blend_checkpoints.py`): **48/100**, level with 20k (19 vs 20
+  scenes only one solved, p = 1.0). No free win; whether a falling LR / EMA stops the slide needs a training run.
+  (lerobot at the pinned 5aa74557 has `--ema.enable=true`, commit 266be2bd.)
+- `generate_truss.NOISE_OFF` switches the teacher's recovery noise off at the stalk, the cut, the squeeze and the
+  release: the policy never saw an off-course state at the two moments that fail.
