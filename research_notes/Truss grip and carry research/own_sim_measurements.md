@@ -1370,8 +1370,11 @@ fixes.md` (four research tracks, ranked list of 16 experiments). Baseline: act_t
   10 / 13 / 10 / 9; never cut 36 / 25 / 29 / 28. The slide after 20k is the truss lost at the cut. Lost cuts' stalk
   offset along the fingers at the cut (`aim_cut.off_grip_mm` z, + = deeper than the blade), median: -6.8 / -1.6 /
   -4.3 / -8.3 mm against about 0 for held cuts; more lost cuts come on a second closing (6/4/8/15 of the lost, the
-  overlapping count). Leading reading: the jaw closes before the stalk is deep. ⚠️ Not yet separated from "the arm
-  stops short" or "off to one side" (PREDICTIONS.md 5b). The slide sits on s0 targets (s0 success 17/27/11/8 of 41).
+  overlapping count). **Settled by traced reruns (`sim/scripts/close_timing.py`): the arm stops short, then
+  closes.** At 30k (rerun 25/100, 35 lost at the cut) the stalk sat a median -8.2 mm along the fingers when the jaw
+  command fell (held cuts -0.8 mm), and in 27 of 35 it had stopped moving (0.0 mm/s); only 3 were still coming in.
+  At 20k the 7 lost cuts look the same (-6.2 mm, mostly levelled). My first reading ("closes too early") was wrong.
+  8 mm short is the v5 jaw's edge in the catch map (depth -6: 8/9 delivered, -9: 0/9); v6 delivered 8/9 at -9. The slide sits on s0 targets (s0 success 17/27/11/8 of 41).
 - **The 20 scenes 20k cut but didn't deliver, replayed with video + trace** (`sim/scripts/drop_autopsy.py`,
   videos `outputs/videos/eval_truss_v6b64_020000_dropped/`): 14 repeat, 3 succeed, 1 doesn't cut. Of the 16 that
   fail again: 7 lie across a crate wall with 1-2 fruit outside (released over the crate; 5 over the far-right wall
@@ -1389,3 +1392,8 @@ fixes.md` (four research tracks, ranked list of 16 experiments). Baseline: act_t
   (lerobot at the pinned 5aa74557 has `--ema.enable=true`, commit 266be2bd.)
 - `generate_truss.NOISE_OFF` switches the teacher's recovery noise off at the stalk, the cut, the squeeze and the
   release: the policy never saw an off-course state at the two moments that fail.
+- **Rerun noise:** the same checkpoint twice on the same 100 seeds (policy on the GPU both times): 20k 49 and 52
+  (13 scenes differ), 30k 26 and 25 (7 differ). The blend differs from 20k on 39 scenes: a real difference.
+- **Release spot** (20k traced rerun): the jaw always opens off-centre toward +x +y (median 4 cm / 4 cm from the
+  crate's centre, where the teacher's release poses are). Opened 55 mm or more off-centre along y: 7 of 18 releases
+  went wrong; under 55 mm: 3 of 27 (Fisher p 0.064).
