@@ -341,6 +341,20 @@ def show(obs, label):
     return cv2.waitKey(1) & 0xFF
 
 
+def resync_leg(T, state_norm, name):
+    """TrussTeacher.resync onto ONE named leg (its nearest point to the arm) instead of the nearest of several: the
+    pre-close takeover must slide on from where the policy stopped short (DAgger trial 2026-11-29: resync picked
+    to_standoff once and backed the arm all the way out). Kept here so truss_teacher.py stays as the v7 recording runs
+    it. Returns the leg's name."""
+    q = np.asarray(state_norm, float)[:5]
+    k = [g.name for g in T.legs].index(name)
+    g = T.legs[k]
+    T.i, T.n_in_leg, T.stall, T.q_prev = k, 0, 0, None
+    T.s = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+    T.I = np.zeros(5)
+    return g.name
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("policy", type=pathlib.Path, help="a checkpoint's pretrained_model folder")
@@ -950,7 +964,10 @@ def main():
                         st_norm = [obs[f"{j}.pos"] for j in expert.arm_map.JOINTS]
                         nb_hand = round(watch.max * 1000, 1)
                         fruit_gone = bool(np.any(~np.isnan(robot.det.detached_at)))   # judge: no fruit may come off
-                        if a.abandon_unkeepable and (why.startswith("harm") or fruit_gone or (
+                        # judge's limits only: a neighbour moved past NEIGHBOUR_MOVE_M (the gate's "swung" harm), a
+                        # fruit off, a stalk out of the jaw. Not a servo stall or a hard press: logged, not judged (the
+                        # DAgger trial abandoned 2 of 5 harm scenes for a stall, 2026-11-29)
+                        if a.abandon_unkeepable and ("swung" in why or fruit_gone or (
                                 robot.cutters[k].cut_t is not None and where_hand["stalk_to_jaw_mm"] > GONE_MM)):
                             why = why + (" (a fruit is already off)" if fruit_gone else "")
                             abandoned = why                  # no rescue: the judge would reject it
@@ -958,7 +975,7 @@ def main():
                             break
                         if pre_close is not None:            # the policy is closing short: slide on, jaw open
                             T.reset()
-                            leg_hand = "resync:" + T.resync(st_norm, cut=False, released=False)
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
                         elif robot.cutters[k].cut_t is None:
                             try:
                                 leg_hand = "rejoin:" + T.rejoin(st_norm)
