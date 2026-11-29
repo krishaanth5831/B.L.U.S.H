@@ -1434,3 +1434,28 @@ jobs_day2.txt, logs; git-ignored, so the results are repeated here).
   the old-rule score rose on all four checkpoints tested twice: 15k +7, 20k +4, 25k +2, 30k +2 (22 scenes only the
   rerun solved against 7 only the first test solved). At 20k, 49 -> 57 is +4 rerun and +4 rule. Unexplained; a
   rerun can move a checkpoint by 7, so gaps under ~10 between checkpoints are not solid.
+- **20k on a fresh list** (heldout_v5b, 100 scenes never used to pick a checkpoint): **58/100** new rule (old 52,
+  cut 77, holds 20/20 by the start guard). Level with heldout_v5's 57: the 20k score isn't a product of picking it.
+- **The teacher takes over** (hybrid diagnostics, teacher in the loop: not scores; `eval_truss.py --hybrid --trigger
+  crate|cut`, new):
+  - *Over the crate* (63 of 100 scenes reached it: cut truss over the crate, stalk < 30 mm from the jaw): the teacher
+    lowers and releases and puts 53/63 (84 %) fully inside with no fruit off. The policy alone, from the same
+    condition in the Day 1 traced run: 51/66 (77 %); on the same 63 seeds in the 16:26 rerun: 51/63 (81 %). I
+    predicted 90 %+ for the teacher: wrong. The teacher's own release (off-centre poses, Day 1) leaves about 1 truss
+    in 7 not fully inside, so the release spot is the teacher's habit the policy copied, not a policy failure.
+  - *At the cut* (all 76 cut trusses handed over at the cut): 62/100 new rule (55 old); 10 still lost at the cut.
+    Policy alone 57 (74 cut). On the 69 scenes cut in both: 60 vs 55 (7 only with the teacher, 2 only the policy,
+    sign test p 0.18). The policy's carry + release cost at most ~5 per 100; the grip at the cut costs 5-10.
+- **Does the policy follow the target cue?** (`sim/scripts/cue_follow.py`; first 50 scenes, cue moved 30 px right
+  on the high camera = 19 mm at the cut point, median; jaw position at the close compared with the unshifted rerun):
+  numbers only (observation.environment_state): the jaw closed at the identical spot in 34/50 scenes and within
+  0.4 mm in the rest; success 29 vs 27. **The numbers are ignored.** The drawn box + cross moved (overlay; or both):
+  cut 20-21 vs 37, success 15 / 12 vs 27; the jaw closed ~20 mm from its usual spot but only 2.4 mm (13 %) toward
+  the moved cue. Two unshifted runs closed at the identical spot in 45-50 of 50 scenes, so these moves are real.
+  **It steers by the picture; a box that isn't on the truss is a disturbance, not a pointer.**
+- **Where 20k's failures are** (new rule; heldout_v5 / v5b): never cut 26 / 23, cut but never in the crate 7 / 12
+  (5 / 9 fell at the cut), in the crate with a fruit off 10 / 7. **Never cut sits in the half of the row nearer the
+  crate:** target cut point at x < 300 mm never cut 4/49 and 7/57, at x >= 300 mm 22/51 and 16/43, on both lists.
+  In those scenes the jaw does close, but ~1 cm off the cut point (median 10-12 mm vs 6.7 mm in cut scenes), to the
+  side and along the stalk rather than short. The v6 recording already put 305 of its ~540 new episodes in the
+  row's far cells (x2/x3, 34-48 cm), so "more far episodes" alone is not proven to fix it.
