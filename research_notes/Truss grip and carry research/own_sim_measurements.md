@@ -1318,3 +1318,39 @@ has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voo
   start (from connecting to training took 24 min on 2026-11-28, ~3 units) and the last push bring it to ~59.
   ⚠️ 50k is the last checkpoint, so running short by even a little loses the whole 45k-50k stretch, as 30k-33k was
   lost here: have ~65 or more before starting. Whether to buy them is the owner's call; nothing was restarted.
+- **The 100-scene test of 15k-30k (2026-11-29 11:51-13:19, owner: "run the 100 scene test for the checkpoints
+  from 15k onwards")** settles it: **the policy got worse after 20k, and 20k is the best checkpoint of the run.**
+  Laptop, `EXTRA="--world crate23 --layout-rig base" KINDS=alone sim/scripts/test_all_checkpoints.sh
+  act_teacher_v6b64 020000 025000 030000 015000` (3 workers; policy only; heldout_v5.jsonl 100 scenes + 20 holds;
+  start guard + clip; the policy on the GPU, the overnight 25-scene tests had it on the CPU), ~30 s per scene,
+  50 min for the first three, 42 min for 15k alone; logs `outputs/eval/act_teacher_v6b64_0X0000_20261129_1*.jsonl`.
+
+  | Step | Success | First closing + held | Clean | Cut | In crate | Cut, never in crate | Closest (median) | Holds left alone | Commands clipped |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 15k | 39/100 | 42 | 32 | 64 | 41 | 23 | 7.4 mm | 20/20 (all by the start guard) | 25540 |
+  | 20k | **49/100** | 53 | 38 | 75 | 55 | 20 | 7.2 mm | 20/20 (all by the start guard) | 41989 |
+  | 25k | 36/100 | 42 | 32 | 71 | 37 | 34 | 6.2 mm | 20/20 (all by the start guard) | 31544 |
+  | 30k | 26/100 | 28 | 24 | 72 | 26 | 46 | 6.1 mm | 20/20 (all by the start guard) | 34574 |
+
+  - After 20k the cutting holds (71-75 cut) but the truss is lost after the cut: cut and never in the crate 20 ->
+    34 -> 46, first closing + held 53 -> 42 -> 28. The same late slide as act_teacher_v5b64 (holding and carrying
+    after the cut), here from 25k on. The loss kept falling all the while (the training-log bullet above), and
+    the learning rate was constant (3e-5, ACT's preset, no decay: colab_train_act_v6.ipynb cell 3), so steps
+    30k-50k would run under the same conditions that produced the slide.
+  - Not a pick-after-the-fact effect: the first 25 scenes are the 25-scene test's (same seeds 9970000...); on the
+    other 75, which played no part in naming 20k the best, the successes are 30, 38, 27, 22.
+  - Scene by scene (same 100 scenes; only A / only B; exact sign test on the scenes only one solved): 20k vs 30k
+    35 / 12 (p = 0.001); 20k vs 25k 33 / 20 (p = 0.10); 25k vs 30k 24 / 14 (p = 0.14); 15k vs 20k 17 / 27
+    (p = 0.17); 15k vs 30k 26 / 13 (p = 0.05). So 20k beats 30k clearly; that 20k beats 15k is likely, not shown.
+  - Which scenes get solved changes a lot between checkpoints: of the 100 scenes, 23 were solved by none of the
+    four, 24 by one, 35 by two, 16 by three and 2 by all four. The policy's success in a given scene is fragile.
+  - A rerun alone moves the score a little: the same checkpoint on the same 25 seeds, policy on the CPU (overnight)
+    against the GPU (here), gave the same outcome on 20-23 of 25 (successes CPU 12/14/9/5, GPU 9/11/9/4 for
+    15k/20k/25k/30k).
+  - This turns round the "one low checkpoint, not yet a trend" reading above: with 100 scenes it is a trend.
+  - ⚠️ Not like-for-like with act_teacher_v5b64's best (44/100 at 45k): that test ran before the guards were the
+    standard (only --clip-actions changes the held-out scenes; the start guard acts on the holds only).
+  - ⚠️ 20k was picked as the best of four on these same 100 scenes, so its 49 carries a little of the same
+    after-the-fact lift; a fresh set (heldout_v5b.jsonl) would give an untouched number. Not run.
+  - ⚠️ The start guard took all 20 holds at every step, so the policy's own behaviour in a nothing-ripe scene is
+    still untested.
