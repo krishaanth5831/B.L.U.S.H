@@ -1439,23 +1439,34 @@ jobs_day2.txt, logs; git-ignored, so the results are repeated here).
 - **The teacher takes over** (hybrid diagnostics, teacher in the loop: not scores; `eval_truss.py --hybrid --trigger
   crate|cut`, new):
   - *Over the crate* (63 of 100 scenes reached it: cut truss over the crate, stalk < 30 mm from the jaw): the teacher
-    lowers and releases and puts 53/63 (84 %) fully inside with no fruit off. The policy alone, from the same
-    condition in the Day 1 traced run: 51/66 (77 %); on the same 63 seeds in the 16:26 rerun: 51/63 (81 %). I
-    predicted 90 %+ for the teacher: wrong. The teacher's own release (off-centre poses, Day 1) leaves about 1 truss
-    in 7 not fully inside, so the release spot is the teacher's habit the policy copied, not a policy failure.
-  - *At the cut* (all 76 cut trusses handed over at the cut): 62/100 new rule (55 old); 10 still lost at the cut.
-    Policy alone 57 (74 cut). On the 69 scenes cut in both: 60 vs 55 (7 only with the teacher, 2 only the policy,
-    sign test p 0.18). The policy's carry + release cost at most ~5 per 100; the grip at the cut costs 5-10.
+    lowers and releases: 53 fully inside with no fruit off, 3 partly inside (clean), 7 with a fruit off (6 of them
+    its own fruit after it took over, i.e. shaken off by the teacher's lowering/release). The policy alone on the
+    same 63 seeds (16:26 rerun): 51 / 4 / 6, 2 not in the crate; from the same condition in the Day 1 traced run 51
+    of 66 fully in. **The landing spot costs almost nothing for either (3 vs 4 partial landings in 63), and under the
+    new rule those count.** (First write-up of this bullet said "the release spot is the teacher's habit": wrong, the
+    teacher's misses are mostly fruit coming off, corrected the same evening.)
+  - *At the cut* (all 76 cut trusses handed over at the cut): 62/100 new rule (55 old); 6 still fall at the cut
+    (not held 0.5 s, not in the crate at all) and in those 6 seeds the policy alone held none either, so the handover
+    doesn't drop trusses. Policy alone 57 (74 cut). On the 69 scenes cut in both: 60 vs 55 (7 only with the teacher,
+    2 only the policy, sign test p 0.18). The policy's carry + release cost at most ~5 per 100.
 - **Does the policy follow the target cue?** (`sim/scripts/cue_follow.py`; first 50 scenes, cue moved 30 px right
   on the high camera = 19 mm at the cut point, median; jaw position at the close compared with the unshifted rerun):
   numbers only (observation.environment_state): the jaw closed at the identical spot in 34/50 scenes and within
   0.4 mm in the rest; success 29 vs 27. **The numbers are ignored.** The drawn box + cross moved (overlay; or both):
-  cut 20-21 vs 37, success 15 / 12 vs 27; the jaw closed ~20 mm from its usual spot but only 2.4 mm (13 %) toward
-  the moved cue. Two unshifted runs closed at the identical spot in 45-50 of 50 scenes, so these moves are real.
-  **It steers by the picture; a box that isn't on the truss is a disturbance, not a pointer.**
+  cut 20-21 vs 37, success 15 / 12 vs 27; the jaw closed ~20 mm from its usual spot, mean move (+19, +4, -5) mm,
+  and in 40-41 of 50 scenes it moved +x by more than 2 mm (0/50 between two unshifted runs, which closed at the
+  identical spot in 45-50 of 50 scenes). Read in the plane the trusses hang in (world y fixed: every stem stands at
+  one y), 30 px right means a target ~91 mm further along the row and lower (median; direction (0.85, 0, -0.53)):
+  the jaw moved +14 mm along that line (median, mean +18.5), about 13-20 % of the way, mean move at cos 0.93 to it.
+  **It follows the drawn box, but only a fifth of the way; the numbers not at all.** (The first write-up of this
+  bullet measured against the smallest move, perpendicular to the camera ray, mostly out of the truss plane, and
+  said "not followed": wrong, corrected the same evening; `cue_follow.py` prints both readings.)
 - **Where 20k's failures are** (new rule; heldout_v5 / v5b): never cut 26 / 23, cut but never in the crate 7 / 12
   (5 / 9 fell at the cut), in the crate with a fruit off 10 / 7. **Never cut sits in the half of the row nearer the
   crate:** target cut point at x < 300 mm never cut 4/49 and 7/57, at x >= 300 mm 22/51 and 16/43, on both lists.
-  In those scenes the jaw does close, but ~1 cm off the cut point (median 10-12 mm vs 6.7 mm in cut scenes), to the
-  side and along the stalk rather than short. The v6 recording already put 305 of its ~540 new episodes in the
-  row's far cells (x2/x3, 34-48 cm), so "more far episodes" alone is not proven to fix it.
+  In those scenes the jaw does close, but ~1 cm off the cut point (median 10-12 mm vs 6.7 mm in cut scenes). In the
+  far-row never-cut scenes the miss is short of the target along the row and low (jaw minus cut point at the closest
+  approach, median x -2.8 / -4.7 mm, z -4.3 / -6.1 mm; x < 0 in 15/22 and 11/16): the jaw doesn't travel far enough
+  toward targets far along the row, which fits a policy that follows target position only part of the way (cue
+  test above). Suggestive, not proven. The v6 recording already put 305 of its ~540 new episodes in the row's far
+  cells (x2/x3, 34-48 cm), so "more far episodes" alone is not proven to fix it.

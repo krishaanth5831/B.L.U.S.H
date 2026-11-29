@@ -48,13 +48,18 @@ def pixel(m, d, p):
 
 
 def world_move(seed, target, du, dv):
-    """The smallest world move (m) of the target's cut point that moves its pixel on CAM by (du, dv)."""
+    """Two readings of "the cut point moved (du, dv) px on CAM" (m): the smallest world move (perpendicular to the
+    camera ray), and the move that stays in the plane the trusses hang in (world y fixed: every stem stands at one y,
+    truss_scene y_stem), which is where a target can actually be."""
     m, d, info = ts.build(seed, mounts=RIG_FIXED["base"], show_mounts=RIG_FIXED["trio"], jaw="v5")  # as eval_truss
     t = next(t for t in info["trusses"] if t["name"] == target)
     p, _ = ts.cut_target_now(t, d, m, 0.5)        # the plugin's cut_u at the start frame (so101_mujoco.cut_u = 0.5)
     p = np.asarray(p, float)
     J = np.stack([(pixel(m, d, p + FD_M * e) - pixel(m, d, p - FD_M * e)) / (2 * FD_M) for e in np.eye(3)], 1)  # 2x3
-    return J.T @ np.linalg.solve(J @ J.T, np.array([du, dv], float)), p
+    duv = np.array([du, dv], float)
+    smallest = J.T @ np.linalg.solve(J @ J.T, duv)
+    xz = np.linalg.solve(J[:, [0, 2]], duv)        # y held: only the x and z columns
+    return {"smallest": smallest, "in_plane": np.array([xz[0], 0.0, xz[1]])}, p
 
 
 def main():
@@ -72,32 +77,35 @@ def main():
     runs = [(lab, rows(g) if isinstance(g, str) else g) for lab, g in runs]
     seeds = sorted(set(base).intersection(*(set(r) for _, r in runs)))
     print(f"scenes in every run: {len(seeds)}")
-    moves = {}
-    for s in seeds:
-        w, _ = world_move(s, base[s]["target"], *a.shift)
-        moves[s] = w
-    lens_mm = [float(np.linalg.norm(w)) * 1000 for w in moves.values()]
-    dirs = np.array([w / np.linalg.norm(w) for w in moves.values()])
-    print(f"what {a.shift[0]:g},{a.shift[1]:g} px means at the cut point: median {st.median(lens_mm):.1f} mm "
-          f"(range {min(lens_mm):.1f}-{max(lens_mm):.1f}); mean direction (world x, y, z) "
-          f"{np.round(dirs.mean(0) / np.linalg.norm(dirs.mean(0)), 2).tolist()}")
-    print("| Run | Scenes with a close in both | Jaw moved along the cue's direction, median (mm) | mean (mm) | "
-          "share of the 30 px move | sideways/other, median |mm| | Success (new rule) | Success, base, same scenes |")
-    print("|---|---|---|---|---|---|---|---|")
-    for lab, r in runs:
-        along, other, frac = [], [], []
-        for s in seeds:
-            if not (r[s].get("aim_close") and base[s].get("aim_close")):
-                continue
-            dj = (np.asarray(r[s]["aim_close"]["jaw_mm"]) - np.asarray(base[s]["aim_close"]["jaw_mm"])) / 1000
-            u = moves[s] / np.linalg.norm(moves[s])
-            a_ = float(dj @ u)
-            along.append(a_ * 1000)
-            other.append(float(np.linalg.norm(dj - a_ * u)) * 1000)
-            frac.append(a_ / float(np.linalg.norm(moves[s])))
-        print(f"| {lab} | {len(along)} | {st.median(along):+.1f} | {st.mean(along):+.1f} | {st.median(frac):+.2f} | "
-              f"{st.median(other):.1f} | {sum(r[s]['success'] for s in seeds)}/{len(seeds)} | "
-              f"{sum(base[s]['success'] for s in seeds)}/{len(seeds)} |")
+    moves = {s: world_move(s, base[s]["target"], *a.shift)[0] for s in seeds}
+    for kind in ("smallest", "in_plane"):
+        ws = [moves[s][kind] for s in seeds]
+        lens_mm = [float(np.linalg.norm(w)) * 1000 for w in ws]
+        dirs = np.array([w / np.linalg.norm(w) for w in ws])
+        print(f"\n{kind}: what {a.shift[0]:g},{a.shift[1]:g} px means at the cut point: median {st.median(lens_mm):.1f} mm "
+              f"(range {min(lens_mm):.1f}-{max(lens_mm):.1f}); mean direction (world x, y, z) "
+              f"{np.round(dirs.mean(0) / np.linalg.norm(dirs.mean(0)), 2).tolist()}")
+        print("| Run | Scenes with a close in both | Jaw moved along the cue's move, median (mm) | mean (mm) | "
+              "share of the cue's move, median | off that line, median |mm| | jaw moved +x (> 2 mm) | "
+              "mean jaw move x, y, z (mm) | Success | Success, base, same scenes |")
+        print("|---|---|---|---|---|---|---|---|---|---|")
+        for lab, r in runs:
+            along, other, frac, dxs = [], [], [], []
+            for s in seeds:
+                if not (r[s].get("aim_close") and base[s].get("aim_close")):
+                    continue
+                dj = (np.asarray(r[s]["aim_close"]["jaw_mm"]) - np.asarray(base[s]["aim_close"]["jaw_mm"])) / 1000
+                w = moves[s][kind]
+                u = w / np.linalg.norm(w)
+                a_ = float(dj @ u)
+                along.append(a_ * 1000)
+                other.append(float(np.linalg.norm(dj - a_ * u)) * 1000)
+                frac.append(a_ / float(np.linalg.norm(w)))
+                dxs.append(dj * 1000)
+            dxs = np.array(dxs)
+            print(f"| {lab} | {len(along)} | {st.median(along):+.1f} | {st.mean(along):+.1f} | {st.median(frac):+.2f} | "
+                  f"{st.median(other):.1f} | {int(np.sum(dxs[:, 0] > 2))}/{len(dxs)} | {np.round(dxs.mean(0), 1).tolist()} | "
+                  f"{sum(r[s]['success'] for s in seeds)}/{len(seeds)} | {sum(base[s]['success'] for s in seeds)}/{len(seeds)} |")
 
 
 if __name__ == "__main__":
