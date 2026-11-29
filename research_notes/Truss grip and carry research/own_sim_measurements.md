@@ -1397,3 +1397,40 @@ fixes.md` (four research tracks, ranked list of 16 experiments). Baseline: act_t
 - **Release spot** (20k traced rerun): the jaw always opens off-centre toward +x +y (median 4 cm / 4 cm from the
   crate's centre, where the teacher's release poses are). Opened 55 mm or more off-centre along y: 7 of 18 releases
   went wrong; under 55 mm: 3 of 27 (Fisher p 0.064).
+
+## 32. Day 2 (2026-11-29 evening; owner: "from now on even if it lands on crate wall count it as a success, as long as a part of the whole truss is within crate bounds ... then start on the free or laptop only work for day 2")
+
+Predictions (written before each result) and raw results: `outputs/notes/2026-11-29_day2/` (PREDICTIONS.md,
+jobs_day2.txt, logs; git-ignored, so the results are repeated here).
+
+- **The success rule since 2026-11-29** (`truss_scene.in_crate_part`, `eval_truss.py`): cut + some part of the
+  target (a fruit or a stalk piece) inside the crate walls at most 3 cm over the rim + no wrong cut + no fruit off.
+  The old rule (every fruit inside) stays in each log as `success_all_in_crate`; `checkpoint_table.py` shows both.
+  A truss still hanging in the jaw at the time-out can't pass by hanging low: of 100 traced 20k runs (Day 1) 2
+  ended held, and the one over the crate had its lowest fruit at 125 mm (rim + 3 cm = 80 mm).
+- **All six checkpoints again, 100 held-out scenes (heldout_v5), policy only, guards on:**
+
+  | Step | Success, new rule | Old rule, same run | Old rule, first test (11-29 morning) | Cut |
+  |---|---|---|---|---|
+  | 5k | 25 | 20 | 9/25 (25 scenes) | 43 |
+  | 10k | 36 | 22 | 8/25 (25 scenes) | 67 |
+  | 15k | 48 | 46 | 39 | 64 |
+  | 20k | 57 | 53 | 49 | 74 |
+  | 25k | 40 | 38 | 36 | 75 |
+  | 30k | 30 | 28 | 26 | 75 |
+
+  20k stays the best and the slide after it stays (cut ~75 at 20k-30k, success falls). My prediction (+5 to +12
+  per checkpoint) was too high: the rule added 2-5 (10k: 14, it lands many across a wall).
+- **Why the rule added so little:** 62 trusses over the six runs ended partly in the crate (11 at 20k). 29 count;
+  the other 33 also lost a tomato, which still fails. From the run logs' "plucked" lines (order against the cut
+  line): 16 of the 33 lost a fruit of the target BEFORE the cut (torn off on the way in), 4 knocked fruit off a
+  neighbouring truss, 13 lost one of the target's own fruit after the cut (carry or landing: the logs can't tell).
+  So most of them are not wall landings at all: the loose fruit lies outside the crate, which is what makes the
+  truss "partly in". Fully-in-crate trusses lost a fruit 14 times in 221. Not a test artifact of the longer episode
+  (a partial landing runs to the 45 s time-out, a full one stops 3 s after landing): in 13 traced Day 1 releases
+  over the crate (20k + 30k) the arm never touched the truss again and went home.
+- **The rerun moved more than the rule did:** on identical scenes, settings and policy code path (checked: same
+  targets, same cue numbers to the last digit, `git diff b54d399 d2eed1b` changes nothing on the policy-only path)
+  the old-rule score rose on all four checkpoints tested twice: 15k +7, 20k +4, 25k +2, 30k +2 (22 scenes only the
+  rerun solved against 7 only the first test solved). At 20k, 49 -> 57 is +4 rerun and +4 rule. Unexplained; a
+  rerun can move a checkpoint by 7, so gaps under ~10 between checkpoints are not solid.
