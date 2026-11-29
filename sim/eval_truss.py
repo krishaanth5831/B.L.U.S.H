@@ -440,6 +440,12 @@ def main():
                          "steps in'): also take over when the policy starts to close (PRE_CLOSE_CMD) with the stalk "
                          "more than this many mm short in the jaw (off_grip z), before the truss is lost at the cut: "
                          "the teacher's nearest leg (resync), jaw open; with --teacher-lineup it lines up, then closes")
+    ap.add_argument("--slide-on-mm", type=float, default=None,
+                    help="--trigger failing, before the cut: when the gate fires with the stalk within this many mm of "
+                         "the jaw's cut point and the arm clear (no contact with the target, free in the planning copy), "
+                         "the teacher slides on from there (jaw open, lines up, closes) instead of TrussTeacher.rejoin's "
+                         "back-out to the standoff. DAgger trial 2026-11-29: half the stuck hand-overs were an open jaw "
+                         "hovering 2-3 cm short, a normal approach picture whose label elsewhere is 'go in'")
     ap.add_argument("--teacher-lineup", action="store_true",
                     help="the teacher closes only once the stalk is lined up in the jaw (truss_teacher.V7_ALIGN), as "
                          "dataset v7's teacher does")
@@ -975,6 +981,12 @@ def main():
                             break
                         if pre_close is not None:            # the policy is closing short: slide on, jaw open
                             T.reset()
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
+                        elif (robot.cutters[k].cut_t is None and a.slide_on_mm is not None
+                              and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm and where_hand["arm_contacts"] == 0
+                              and T.chk.free(T.fm.norm_to_rad(np.r_[np.asarray(st_norm, float)[:5], 0.0])[:5],
+                                             **T.kw)):
+                            T.reset()                        # near and clear: slide on, as the v7 wobble's teacher
                             leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
                         elif robot.cutters[k].cut_t is None:
                             try:
