@@ -1274,3 +1274,34 @@ has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voo
   same repo, seed 1000, 12 workers, torchcodec, augmentation on, `mixed_precision` "no" as a string (the CLI
   "no" -> False trap does not apply to the saved file). The device read "cpu" only because the sandbox hides the
   laptop's GPU. Not covered: the optimizer state actually loading on the GPU (resume phase 2) and a changed STEPS.
+- **The tests** (laptop, `colab_tests.sh` with the v6 line above: policy only, 25 held-out scenes of
+  heldout_v5.jsonl + 5 holds, both guards on, ~19 min per checkpoint). "First grip held" = the first closing of
+  the jaw held the truss; "clean" = the neighbours moved 15 mm or less.
+
+  | Step | Success | First grip held | Clean | Cut | In crate | Closest to cut point (median) | Holds left alone | Commands clipped |
+  |---|---|---|---|---|---|---|---|---|
+  | 5k | 9/25 | 5/25 | 7/25 | 12/25 | 9/25 | 8.7 mm | 5/5 | 8427 |
+  | 10k | 8/25 | 9/25 | 6/25 | 18/25 | 8/25 | 13.6 mm | 5/5 | 7661 |
+  | 15k | 12/25 | 7/25 | 9/25 | 18/25 | 12/25 | 6.0 mm | 5/5 | 6437 |
+  | 20k | **14/25** | 14/25 | 9/25 | 21/25 | 15/25 | 5.9 mm | 5/5 | 7540 |
+  | 25k | 9/25 | 9/25 | 6/25 | 16/25 | 10/25 | 6.7 mm | 5/5 | 6604 |
+  | 30k | 5/25 | 3/25 | 4/25 | 20/25 | 6/25 | 7.3 mm | 5/5 | 8544 |
+
+  After 20k the policy still cuts (16-21 of 25) but loses the truss after the cut: first grip held 14 -> 9 -> 3,
+  in the crate 15 -> 10 -> 6. act_teacher_v5b64 slid the same way late in its run (2026-11-23, 100 held-out
+  scenes: 44 at 45k, 32 at 70k, the loss in holding and carrying after the cut); here it starts after 20k.
+  14 -> 5 is 9 scenes; by chance alone two 25-scene tests at ~40 % differ by about 3.5 scenes (one standard
+  deviation, a binomial estimate, not measured), so luck alone is unlikely, but the 100-scene test would settle it.
+  ⚠️ The start guard took all 5 holds at every step, so the policy's own behaviour in a nothing-ripe scene was not
+  tested.
+- **The run ended at 07:17 on 2026-11-29, near step 33.0k** (last log line 06:16:57 UTC, epoch 3.18 = 3.18 x
+  664,809 frames / 64), with no 35k checkpoint. The units reached 0 at about 06:33; Colab then showed "free of
+  charge ... runtimes will terminate soon", kept training for ~44 min, and closed the runtime with its generic
+  "Runtime disconnected ... inactivity or reaching its maximum duration" dialog (not the out-of-RAM one). The
+  ~3.0k steps after 30k (~1 h of A100) are lost. ⚠️ Colab's RAM gauge climbed all night (34.3 GB at 21:35, 70.3
+  at 04:53, 78.1 at 06:38, of 83.5); whether that is a leak in the run or the file cache was not found out. If it
+  was a leak, last night's pace (~4.5-4.8 GB/h) would have hit the limit at about 07:50, before 35k (~07:58).
+- Left behind: the Hub repo holds 5k-30k, and 30k is complete (weights, optimizer, RNG and step; listed 08:20), so
+  rerunning the notebook resumes from 30k. The laptop keeps the 5k-30k weights in `outputs/train/act_teacher_v6b64/`;
+  its two test units were stopped at 08:19. 30k -> 50k = 20k steps x 1.22 s = 6.8 h = ~55 units at 8.16/h, plus the
+  notebook's start (install, dataset) = ~57 units. Whether to buy them is the owner's call; nothing was restarted.
