@@ -85,6 +85,17 @@ def in_crate(info, d, m, k):
     return True
 
 
+def in_crate_part(info, d, m, k):
+    """Some part of truss k (a fruit or a piece of its stalk) inside the crate walls, at most IN_CRATE_TOP_M over the
+    rim. K7 2026-11-29: "from now on even if it lands on crate wall count it as a success, as long as a part of the
+    whole truss is within crate bounds" (the policy's success rule since then; in_crate above, every fruit inside,
+    stays the teacher's and the recorder's rule)."""
+    (cx, cy), (sx, sy, h) = CRATE_CENTRE, CRATE_SIZE
+    t = info["trusses"][k]
+    pts = [d.xpos[m.body(f["tomato"]).id] for f in t["fruit"]] + [d.geom_xpos[m.geom(g).id] for g in t["geoms"]]
+    return any(abs(p[0] - cx) < sx / 2 and abs(p[1] - cy) < sy / 2 and p[2] < h + IN_CRATE_TOP_M for p in pts)
+
+
 def _direction(rng, toward_aisle):
     sp, dr = np.radians(rng.uniform(-SPREAD_DEG, SPREAD_DEG)), np.radians(rng.uniform(*DROOP_DEG))
     return np.array([np.sin(sp) * np.cos(dr), toward_aisle * np.cos(sp) * np.cos(dr), -np.sin(dr)])

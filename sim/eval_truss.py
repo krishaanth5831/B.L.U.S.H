@@ -406,10 +406,13 @@ def main():
     ap.add_argument("--handoff-mm", type=float, nargs="+", default=[50.0],
                     help="--hybrid: hand over when the jaw point is this close to where the cut point hangs now "
                          "(the teacher's slide is 45 mm long); two values: a radius per scene drawn between them")
-    ap.add_argument("--trigger", choices=("distance", "failing"), default="distance",
+    ap.add_argument("--trigger", choices=("distance", "failing", "cut", "crate"), default="distance",
                     help="--hybrid: when the teacher takes over: at --handoff-mm from the cut point (every scene), or "
                          "only once the policy is failing (rescue.Gate; DAgger-style, K7 2026-11-19), so a scene the "
-                         "policy does on its own is never touched")
+                         "policy does on its own is never touched. Diagnostics (Day 2, 2026-11-29; teacher in the "
+                         "loop, so never a policy score): cut = the moment the target is cut (the teacher carries "
+                         "and releases: grip vs everything after it); crate = once the cut truss, still in the jaw, "
+                         "is over the crate (the teacher lowers and releases: the release spot vs the carry)")
     ap.add_argument("--teacher-drives", action="store_true",
                     help="--trigger failing's false-alarm check: the teacher plays every scene from the start and the "
                          "gate only logs when it would have fired (it must not, on the teacher)")
@@ -482,6 +485,8 @@ def main():
         sys.exit("--record needs --hybrid --rejoin (it records the teacher's finish)")
     if a.trigger == "failing" and not (a.hybrid and a.rejoin) or a.teacher_drives and a.trigger != "failing":
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
+    if a.trigger in ("cut", "crate") and not a.hybrid:
+        sys.exit("--trigger cut / crate hand over to the teacher: they need --hybrid")
     if a.finisher is not None and a.trigger == "failing":
         sys.exit("--trigger failing hands over to the teacher, not to --finisher")
     if len(a.handoff_mm) not in (1, 2):
@@ -783,6 +788,19 @@ def main():
                     aim_cut = aim_prev
                 if gate is not None:
                     pass                               # --trigger failing: the gate, after watch.step()
+                elif T is not None and handed is None and a.trigger in ("cut", "crate"):
+                    # Day 2 diagnostics: after the cut, the teacher's nearest carry leg (as --trigger failing does)
+                    if robot.cutters[k].cut_t is not None:
+                        where = rescue.truss_where(robot, k, jaw_pt)
+                        if a.trigger == "cut" or (where["over_crate"] and where["stalk_to_jaw_mm"] < 30):
+                            st_norm = [obs[f"{j}.pos"] for j in expert.arm_map.JOINTS]
+                            nb_hand, where_hand = round(watch.max * 1000, 1), where
+                            T.reset()
+                            leg_hand = "resync:" + T.resync(st_norm, cut=True, released=False)
+                            handed, t_hand = frames, round(robot.d.time - t0, 2)
+                            mm_hand = round(float(np.linalg.norm(jaw_pt - p_cut)) * 1000, 1)
+                            print(f"  🛟 the teacher takes over at {t_hand} s ({a.trigger}; {leg_hand}; "
+                                  f"stalk {where['stalk_to_jaw_mm']} mm from the jaw)", flush=True)
                 elif T is not None and handed is None and robot.cutters[k].cut_t is None:
                     p_ref = p_cut if a.handoff_from == "cue" else ts.cut_target_now(t_info, robot.d, robot.m,
                                                                                     robot.cut_u)[0]
@@ -929,10 +947,15 @@ def main():
             off = [robot.info["fruit"][j]["tomato"] for j in range(len(robot.info["fruit"]))
                    if not np.isnan(robot.det.detached_at[j])]
             in_crate = bool(ts.in_crate(robot.info, robot.d, robot.m, k))
-            ok = cut and in_crate and not wrong and not off
+            # K7 2026-11-29: success = some part of the truss inside the crate (on a wall counts); the old rule
+            # (every fruit inside) stays in the log as success_all_in_crate
+            in_crate_part = bool(ts.in_crate_part(robot.info, robot.d, robot.m, k))
+            ok_all = cut and in_crate and not wrong and not off
+            ok = cut and in_crate_part and not wrong and not off
             ok_strict = ok and watch.max <= gt.NEIGHBOUR_MOVE_M          # generate_truss.judge's neighbour rule too
             rec = dict(seed=seed, target=t_info["name"], box_source=robot._box_info["source"], success=ok,
-                       success_strict=ok_strict, closest_mm=round(closest * 1000, 1),
+                       success_strict=ok_strict, success_all_in_crate=ok_all, in_crate_part=in_crate_part,
+                       closest_mm=round(closest * 1000, 1),
                        closest_live_mm=round(closest_live * 1000, 1), noise=a.noise, cut=cut,
                        in_crate=in_crate, wrong_cut=wrong, fruit_off=off,
                        neighbours_moved_mm=round(watch.max * 1000, 1),
@@ -947,7 +970,8 @@ def main():
                 rec.update(cue_shift=a.cue_shift, cue_shift_what=a.cue_shift_what, img_shift=a.img_shift)
             if a.hybrid:
                 rec.update(handoff_radius_mm=round(r_hand * 1000, 1), handoff_from=a.handoff_from,
-                           neighbours_at_handoff_mm=nb_hand, trigger=a.trigger)
+                           neighbours_at_handoff_mm=nb_hand, trigger=a.trigger,
+                           truss_at_handoff=where_hand if a.trigger in ("cut", "crate") else None)
             if gate is not None:
                 rec.update(rescued=handed is not None and not a.teacher_drives, rescue_why=why_fail,
                            rescue_t=t_fail, teacher_drives=a.teacher_drives, false_alarm=false_alarm,
@@ -1047,6 +1071,9 @@ def main():
                            same_seed=a.same_seed, success_strict=sum(r["success_strict"] for r in results),
                            closest_mm_median=float(np.median([r["closest_mm"] for r in results])),
                            rig=rig, scenes=len(results), success=s, cut=sum(r["cut"] for r in results),
+                           success_rule="part of the truss in the crate (K7 2026-11-29)",
+                           success_all_in_crate=sum(bool(r.get("success_all_in_crate")) for r in results),
+                           in_crate_part=sum(bool(r.get("in_crate_part")) for r in results),
                            in_crate=sum(r["in_crate"] for r in results), seed_start=a.seed_start,
                            seeds_from=None if a.seeds_from is None else str(a.seeds_from),
                            holds=len(holds), holds_ok=sum(r["success"] for r in holds), hybrid=a.hybrid,

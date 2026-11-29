@@ -73,8 +73,9 @@ def table(run, scenes=25):
     # "First closing + held": cut with the first closing of the jaw and the truss still in the jaw 0.5 s later
     # (eval_truss.CleanCut; post-mortem fix 6: the measure that decides success. Tests before 2026-11-26: "-")
     pol = ["**Policy only** (no teacher anywhere)", "",
-           "| Step | Success | First closing + held | Clean (neighbours ≤ 15 mm) | Cut | In crate "
-           "| Closest to cut point (median) | Holds left alone | Guards |", "|---|---|---|---|---|---|---|---|---|"]
+           "| Step | Success (part of the truss in the crate) | Success, old rule (every fruit inside) "
+           "| First closing + held | Clean (neighbours ≤ 15 mm) | Cut | In crate (every fruit) "
+           "| Closest to cut point (median) | Holds left alone | Guards |", "|---|---|---|---|---|---|---|---|---|---|"]
     hyb = ["**Hybrid** (policy drives, teacher steps in only when it is failing)", "",
            "| Step | Success | Teacher stepped in | Takeovers that worked | Policy finished by itself "
            "| Why it stepped in | Guards |", "|---|---|---|---|---|---|---|"]
@@ -82,14 +83,18 @@ def table(run, scenes=25):
         a, h = t[key].get("alone"), t[key].get("hybrid")
         step = f"{key[0] // 1000}k" + (f" ({key[1]})" if key[1] else "")
         if a is None:
-            pol.append(f"| {step} | … | … | … | … | … | … | … | {key[2] or 'none'} |")
+            pol.append(f"| {step} | … | … | … | … | … | … | … | … | {key[2] or 'none'} |")
         else:
             n = a["scenes"]
             first = f"{a['clean_cut']}/{n}" if "clean_cut" in a else "-"
             # nothing-ripe scenes: those the start guard stopped (the policy was not run) count with the rest
             g, g_ok = a.get("guard_fired", 0), a.get("guard_fired_ok", 0)
             holds = f"{a['holds_ok'] + g_ok}/{a['holds'] + g}" + (f" ({g} by the start guard)" if g else "")
-            pol.append(f"| {step} | {a['success']}/{n} | {first} | {a['success_strict']}/{n} | {a['cut']}/{n} "
+            # K7 2026-11-29: success = some part of the truss inside the crate (eval_truss logs since then carry
+            # success_rule); a log from before judged every fruit, so its new-rule success is unknown ("-")
+            new = f"{a['success']}/{n}" if a.get("success_rule") else "-"
+            old = f"{a['success_all_in_crate']}/{n}" if a.get("success_rule") else f"{a['success']}/{n}"
+            pol.append(f"| {step} | {new} | {old} | {first} | {a['success_strict']}/{n} | {a['cut']}/{n} "
                        f"| {a['in_crate']}/{n} | {a['closest_mm_median']:.1f} mm | {holds} | {guard_cell(a)} |")
         if h is None:
             hyb.append(f"| {step} | … | … | … | … | … | {key[2] or 'none'} |")
