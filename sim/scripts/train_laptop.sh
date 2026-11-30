@@ -5,7 +5,8 @@
 # videos", then chose the laptop route for v7 at 320x240 (Colab's free machines have 2 CPU cores).
 #   sim/scripts/train_laptop.sh <run> <dataset> [updates] [img-scale] [first tested update]
 #   sim/scripts/train_laptop.sh act_teacher_v7s5b64 krish5831/blush_sim_teacher_v7_s5 20000 0.5 10000
-# Starts two systemd user units (they survive a Claude Code restart; the laptop doesn't sleep while training):
+# Starts two systemd user units (they survive a Claude Code restart; the laptop doesn't sleep while training, even
+# with the lid closed):
 #   blush-<run>        training on the GPU (log outputs/train_<run>.log)
 #   blush-<run>-alone  the tests, on the GPU next to it (log outputs/watch_<run>_alone.log; outputs/eval/<run>_*)
 #
@@ -33,7 +34,7 @@ U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"   # MuJoCo 4.0.1 (K7 2026-11-21)
 [[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
-  systemd-inhibit --what=sleep:idle --why="B.L.U.S.H training $RUN" \
+  systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H training $RUN" \
   bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True && lerobot-train \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
     --policy.type=act --policy.device=cuda --policy.dropout=0.0 --policy.push_to_hub=false \
