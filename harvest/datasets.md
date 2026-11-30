@@ -1,8 +1,16 @@
 # Dataset + checkpoint manifest
 
-LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they live on
-the Hugging Face Hub under `krish5831`. This file is the record of what exists and
-what each one is for. Add a row the day something is pushed.
+> **Since 2026-11-30 everything below lives on K7's Google Drive, not the Hub** (K7: "keep v7 on drive, and also put
+> all the datasets and training policy checkpoins on the drive and free up the hub"). All 17 `krish5831` repos (14
+> datasets, 3 model repos, ~90 GB) were copied to `MyDrive/hf_backup_2026-11-30/datasets/<name>` and
+> `.../models/<name>` by `sim/colab_hub_to_drive.ipynb`, every file checked read back from Drive against the Hub's own
+> size + sha256 / git sha1 (`hf_backup_2026-11-30/REPORT.json`: all 17 pass), then deleted from the Hub. Dataset v7
+> and new checkpoints go to Drive. The names and the tables below stay as the record; "on the Hub" now means that
+> Drive folder. Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
+
+LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
+the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and
+what each one is for. Add a row the day something is made.
 
 No local copies are kept (K7, 2026-11-16): everything is on the Hub, private; lerobot fetches what a script needs
 into `~/.cache/huggingface/lerobot/krish5831/<name>/`.
