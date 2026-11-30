@@ -435,6 +435,13 @@ def main():
                          "loop, so never a policy score): cut = the moment the target is cut (the teacher carries "
                          "and releases: grip vs everything after it); crate = once the cut truss, still in the jaw, "
                          "is over the crate (the teacher lowers and releases: the release spot vs the carry)")
+    ap.add_argument("--img-scale", type=float, default=None,
+                    help="downsampling (K7 2026-11-30: 'lets test the downsampling ... on the laptop first'): every "
+                         "picture the policy plans from, after the dataset's encoding, is shrunk by this factor "
+                         "(cv2 INTER_AREA) and encoded again at that size with the same STORE settings, which is what a "
+                         "downsampled dataset stores (scripts/downsample_dataset.py does the same to recorded videos). "
+                         "A policy trained at full size gets it scaled back up (INTER_LINEAR): how much it uses detail "
+                         "finer than that; a policy trained small gets the small picture itself")
     ap.add_argument("--pre-close-mm", type=float, default=None,
                     help="--trigger failing (v7 DAgger, K7 2026-11-29: 'first the policy fails ... then the teacher "
                          "steps in'): also take over when the policy starts to close (PRE_CLOSE_CMD) with the stalk "
@@ -691,7 +698,17 @@ def main():
             for c in plan_cams:
                 if c not in given:
                     o[c] = picture_store.through_encoder(np.asarray(o[c]), cfg=store_cfg)
+                    if a.img_scale:
+                        o[c] = scaled_picture(o[c], c)
         return o
+
+    def scaled_picture(img, cam):
+        """--img-scale: img (already through the dataset's encoder) as a downsampled dataset stores it."""
+        h, w = img.shape[:2]
+        size = (int(round(w * a.img_scale / 2)) * 2, int(round(h * a.img_scale / 2)) * 2)   # even: H.264 4:2:0
+        small = picture_store.through_encoder(cv2.resize(img, size, interpolation=cv2.INTER_AREA), cfg=store_cfg)
+        want = tuple(pcfg.input_features[f"observation.images.{cam}"].shape[1:])     # (H, W) the policy was trained at
+        return small if want == small.shape[:2] else cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
 
     yolo = None if a.no_yolo or not gt.YOLO_TRUSS.exists() else str(gt.YOLO_TRUSS)
     trace = None if a.trace is None else open(a.trace, "w", buffering=1)
@@ -1047,6 +1064,8 @@ def main():
                        cmd_clipped=n_clip)
             if a.cue_shift is not None or a.img_shift:
                 rec.update(cue_shift=a.cue_shift, cue_shift_what=a.cue_shift_what, img_shift=a.img_shift)
+            if a.img_scale:
+                rec["img_scale"] = a.img_scale
             if a.hybrid:
                 rec.update(handoff_radius_mm=round(r_hand * 1000, 1), handoff_from=a.handoff_from,
                            neighbours_at_handoff_mm=nb_hand, trigger=a.trigger,
