@@ -29,7 +29,8 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 import picture_store as ps  # noqa: E402
 
-CHUNK = 300                      # frames decoded at a time (640x480x3 x 300 = 0.28 GB)
+CHUNK = 100                      # frames decoded at a time (640x480x3 x 100 = 92 MB): ⚠️ 300 per worker x 6 workers
+                                 # hit a 7 GB memory cap (OOM-killed on wobble p03, 2026-11-30)
 
 
 def shrink(img, scale):
