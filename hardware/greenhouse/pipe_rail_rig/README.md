@@ -14,6 +14,25 @@ A portable demo and sim2real rig for two SO-101s. It has two vine rows of 3D-pri
     "rig v3 - house 900 (before the longer house)".
   - The second feature, "SO-101 arms on the cart", places the imported arm meshes.
 
+## Aluminium version (2026-11-30): one arm bay, not built
+
+K7 bought 8 x 1 m S-Polytec 30x30 Nut 8 profiles. They can't make v4's 1288 mm rails, so `alu_test_rig.fs` draws a
+one-arm bay with the same sim geometry: 375 mm from the arm to each end frame, rows 400 mm apart, string rails
+520 mm above the arm base. The outside is 810 x 430 x 670 mm.
+- **Onshape:** tab "Alu rig (30x30)" in the same doc. Its features are "Alu Test Rig 30x30" and "SO-101 arm on the cart".
+  The rig feature has an "Exploded view" tick box and an "Explode distance" (default 220 mm), plus a cut plan on the floor.
+- **Cut plan:** bars 1-4 give a post (610) + a tie (370). Bars 5-8 give a rail (810) + a sleeper (~189; two of them
+  are spares).
+- **Joints:** 24 corner brackets, 3 per corner (post-rail, post-tie, tie-rail).
+- **Tubes:** they lie on the two floor ties + two sleepers, fixed by M6x10 button heads dropped in through a 12 mm hole
+  in the top of the tube, so no head is in the wheels' path. v4's "screw into each sleeper" left heads on top.
+- **Two arms later:** swap in 4 rails of 1260 mm. The posts, ties and brackets stay.
+- **Arms feature:** `so101_arms.fs` now places as many arms as `rigInfo.armX` lists (v4: 2, alu: 1).
+- ⚠️ The slot shape is drawn approximately (unverified), and the deck is shortened to 520 mm.
+- **Not checked:** whether the cart tips when one arm reaches out (v4's second arm balanced it).
+
+![alu rig](renders/alu_test_rig_overview.jpg) ![exploded](renders/alu_test_rig_exploded.jpg)
+
 ## What stays the same as the sim
 
 These come from `sim/scene.py` and `sim/truss_scene.py`:
