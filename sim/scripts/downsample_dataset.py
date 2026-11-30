@@ -49,7 +49,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src", help="repo id of a local dataset (HF_LEROBOT_HOME)")
     ap.add_argument("--scale", type=float, default=0.5)
-    ap.add_argument("--out", default=None, help="repo id of the result (default <src>_s05 for 0.5)")
+    ap.add_argument("--out", default=None, help="repo id of the result (default <src>_s5 for 0.5)")
+    ap.add_argument("--workers", type=int, default=1, help="video files shrunk at once (each in its own process)")
     a = ap.parse_args()
     from lerobot.utils.constants import HF_LEROBOT_HOME
     src = HF_LEROBOT_HOME / a.src
@@ -60,20 +61,16 @@ def main():
     info = json.load(open(src / "meta" / "info.json"))
     cams = [k for k, v in info["features"].items() if v["dtype"] == "video"]
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("videos", "picture_gate.jsonl", ".cache", ".claude"))
-    cfg = ps.encoder()
-    for cam in cams:
-        for f in sorted((src / "videos" / cam).glob("chunk-*/file-*.mp4")):
-            n = n_frames(f)
-            out = dst / f.relative_to(src)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=dst) as td:     # PNGs on disk, not in /tmp (RAM)
-                d = pathlib.Path(td)
-                for k0 in range(0, n, CHUNK):
-                    for k, img in enumerate(_decode_from(f, k0, min(CHUNK, n - k0)), start=k0):
-                        cv2.imwrite(str(d / f"frame-{k:06d}.png"), cv2.cvtColor(shrink(img, a.scale), cv2.COLOR_RGB2BGR))
-                from lerobot.datasets.video_utils import encode_video_frames
-                encode_video_frames(d, out, ps.FPS, video_encoder=cfg, overwrite=True, log_level=None)
-            print(f"{out.relative_to(dst)}: {n} frames", flush=True)
+    jobs = [(str(f), str(dst / f.relative_to(src)), str(dst), a.scale)
+            for cam in cams for f in sorted((src / "videos" / cam).glob("chunk-*/file-*.mp4"))]
+    if a.workers > 1:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(a.workers) as pool:
+            for line in pool.imap_unordered(_shrink_file, jobs):
+                print(line, flush=True)
+    else:
+        for j in jobs:
+            print(_shrink_file(j), flush=True)
     for cam in cams:                                 # the new shapes
         ft = info["features"][cam]
         h, w = ft["shape"][:2] if ft.get("names", [""])[0] == "height" else ft["shape"][1:]
@@ -87,6 +84,22 @@ def main():
     if failed or not checked:
         sys.exit(f"⚠️ {out_id} FAILS the picture gate ({len(failed)} of {checked}): do not train on it")
     print(f"done: {dst}")
+
+
+def _shrink_file(job):
+    """One video file: decoded as training reads it, shrunk, stored again with the dataset's setting."""
+    f, out, dst, scale = job
+    f, out = pathlib.Path(f), pathlib.Path(out)
+    n = n_frames(f)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dst) as td:         # PNGs on disk, not in /tmp (RAM)
+        d = pathlib.Path(td)
+        for k0 in range(0, n, CHUNK):
+            for k, img in enumerate(_decode_from(f, k0, min(CHUNK, n - k0)), start=k0):
+                cv2.imwrite(str(d / f"frame-{k:06d}.png"), cv2.cvtColor(shrink(img, scale), cv2.COLOR_RGB2BGR))
+        from lerobot.datasets.video_utils import encode_video_frames
+        encode_video_frames(d, out, ps.FPS, video_encoder=ps.encoder(), overwrite=True, log_level=None)
+    return f"{out.relative_to(dst)}: {n} frames"
 
 
 def _decode_from(path, k0, n):
