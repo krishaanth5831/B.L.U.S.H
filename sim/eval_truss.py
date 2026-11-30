@@ -1186,7 +1186,8 @@ def main():
                            infer=infer, clean_cut=sum(bool(r.get("clean_cut")) for r in results),
                            cmd_clipped=sum(r.get("cmd_clipped", 0) for r in results), clip_actions=a.clip_actions,
                            start_guard=a.start_guard, guard_fired=len(guards),
-                           guard_fired_ok=sum(r["success"] for r in guards), pictures_through_encoder=store_same)
+                           guard_fired_ok=sum(r["success"] for r in guards), pictures_through_encoder=store_same,
+                           img_scale=a.img_scale)   # the policy's pictures shrunk (--img-scale), None = full size
             if a.hybrid and a.trigger == "failing":    # DAgger-style: who did the work
                 alone_ok = [r for r in results if not r.get("rescued")]
                 resc = [r for r in results if r.get("rescued")]
