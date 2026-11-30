@@ -1503,3 +1503,12 @@ Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each r
   fired twice, neither kept (one resync went back to the standoff: now it always slides on).
 - **Full run started 23:33** (commit cffb0ea): wobble p01-p11 (seed_plan_v7, 275 episodes, 11 cells level; x2z2 has no
   census seeds left) + DAgger p00-p11 (25 kept each, seeds 10310000 + 10000 N), 3 jobs at a time.
+- **Recorded 2026-11-29 22:35 to 11-30 14:39: 600 new episodes.** Wobble 300 (13 parts p00-p12, 155 short / 145
+  aside; per cell ~29, x2z1 25, x3z0 14, x2z2 none left in the census). DAgger 300 from 1,252 scenes (24 %; parts
+  p00-p10, p12, p13: p11 was stopped at 1 episode and split in two to run 4 jobs, K7 "use like 5gb more"): taken over
+  for stuck 183, harm (jammed servo / pressing) 82, pre-close 35; hand-over rejoin 211, slide on 80, resync 9. Checks:
+  all 26 parts stored as v6 (h264 g1) with the picture gate passing (0 differ), the DAgger parts equal their eval logs
+  (episodes, frames, cue numbers), and a test merge of the 600 (292,286 frames) passed the gate (3,600 frames). 22.5 GB.
+- **Storage moved to Drive (K7 2026-11-30):** the 17 Hub repos (~90 GB) copied to MyDrive/hf_backup_2026-11-30 by
+  `sim/colab_hub_to_drive.ipynb` (run through Chrome), every file checked read back from Drive (ALL 17 REPOS PASS),
+  then deleted from the Hub. v7 is built on Colab from the Drive copy of v6 + the 600 new episodes (tars + MANIFEST).
