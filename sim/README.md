@@ -276,7 +276,7 @@ corrected 2026-11-27 late; notes section 29.)
   A second copy is in `~/datasets/blush_sim_states` (K7 2026-11-27; every file checked against
   `MANIFEST.sha256` in that folder). ⚠️ It is on the same disk: it covers a wiped cache, not a dead drive.
   A third, off the laptop (K7 2026-11-28, "make a copy of the saved simulator states somewhere on my google
-  drive"): `MyDrive/blush_sim_states/blush_sim_states_2026-11-28.tar` on K7's own Google Drive, one tar of that
+  drive"): `MyDrive/01 Robotics data (Vinea)/blush_sim_states/blush_sim_states_2026-11-28.tar` on K7's own Google Drive, one tar of that
   second copy as it was on 2026-11-28 (3,835,074,560 bytes, sha256 6f7608514ccabf94...0d9efb8e6, a README.txt
   beside it), put there by `colab_states_to_drive.ipynb` and read back through the Drive mount with that sha256.
 - **The 600 new** come from seed plans (`sim/seed_plan_v6`: one list of scenes per part of 25 episodes, made by

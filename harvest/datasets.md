@@ -2,11 +2,15 @@
 
 > **Since 2026-11-30 everything below lives on K7's Google Drive, not the Hub** (K7: "keep v7 on drive, and also put
 > all the datasets and training policy checkpoins on the drive and free up the hub"). All 17 `krish5831` repos (14
-> datasets, 3 model repos, ~90 GB) were copied to `MyDrive/hf_backup_2026-11-30/datasets/<name>` and
+> datasets, 3 model repos, ~90 GB) were copied to `MyDrive/01 Robotics data (Vinea)/hf_backup_2026-11-30/datasets/<name>` and
 > `.../models/<name>` by `sim/colab_hub_to_drive.ipynb`, every file checked read back from Drive against the Hub's own
 > size + sha256 / git sha1 (`hf_backup_2026-11-30/REPORT.json`: all 17 pass), then deleted from the Hub. Dataset v7
 > and new checkpoints go to Drive. The names and the tables below stay as the record; "on the Hub" now means that
 > Drive folder. Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
+
+> **Drive folders since 2026-11-30 ~22:00** (K7: "organize my google drive properly ... easy to navigate"): the
+> robotics data sits in `MyDrive/01 Robotics data (Vinea)/`: `hf_backup_2026-11-30` (datasets + models),
+> `blush_training` (Colab checkpoints), `blush_sim_states`, `laptop_backup_2026-11-29`. The notebooks use these paths.
 
 LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
 the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and
