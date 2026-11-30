@@ -20,7 +20,8 @@ K7 bought 8 x 1 m S-Polytec 30x30 Nut 8 profiles. They can't make v4's 1288 mm r
 one-arm bay with the same sim geometry: 375 mm from the arm to each end frame, rows 400 mm apart, string rails
 520 mm above the arm base. The outside is 810 x 430 x 670 mm.
 - **Onshape:** tab "Alu rig (30x30)" in the same doc. Its features are "Alu Test Rig 30x30" and "SO-101 arm on the cart".
-  The rig feature has an "Exploded view" tick box and an "Explode distance" (default 220 mm), plus a cut plan on the floor.
+  The rig feature has an "Exploded view" tick box and an "Explode distance" (default 220 mm), a cut plan on the floor, and
+  "Show measurements (cm)": a cm label on every profile, plus blue dimension lines (the lines only when assembled).
 - **Cut plan:** bars 1-4 give a post (610) + a tie (370). Bars 5-8 give a rail (810) + a sleeper (~189; two of them
   are spares).
 - **Joints:** 24 corner brackets, 3 per corner (post-rail, post-tie, tie-rail).

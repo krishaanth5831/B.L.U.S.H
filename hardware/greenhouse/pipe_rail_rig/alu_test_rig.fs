@@ -61,10 +61,17 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
         isLength(definition.explodeDist, { (millimeter) : [20, 220, 1000] } as LengthBoundSpec);
         annotation { "Name" : "Show cut plan", "Default" : true }
         definition.showCutPlan is boolean;
+        annotation { "Name" : "Show measurements (cm)", "Default" : true }
+        definition.showDims is boolean;
     }
     {
         const E = definition.exploded ? definition.explodeDist / millimeter : 0;
         const reg = new box({ "base" : id, "n" : 0, "off" : [0, 0, 0], "lift" : E });
+        const withDims = definition.showDims;                     // a cm label on every profile, dimension lines when assembled
+        const NY = [0, -1, 0];                                 // label normals / text directions
+        const PZ = [0, 0, 1];
+        const PX = [1, 0, 0];
+        const PY = [0, 1, 0];
 
         const alu = color(0.80, 0.82, 0.85);
         const alu2 = color(0.70, 0.73, 0.77);
@@ -101,8 +108,12 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
             mOff["string" ~ r] = [0, s * E, E];
             setOff(reg, mOff["floor" ~ r]);
             profile(context, reg, r == 0 ? "R3" : "R4", "floor rail row " ~ rn, [-A, ry - A / 2, 0], [L + A, ry + A / 2, A], alu, PRO);
+            if (withDims)                                          // row A: on its outer (front) face; row B: on top
+                sticker(context, reg, (r == 0 ? "R3" : "R4") ~ "  floor rail  " ~ cm(RAIL) ~ " cm", r == 0 ? [L / 2, ry - A / 2, A / 2] : [L / 2, ry, A], r == 0 ? NY : PZ, PX, 13, 300);
             setOff(reg, mOff["string" ~ r]);
             profile(context, reg, r == 0 ? "R1" : "R2", "string rail row " ~ rn ~ " (stems hang from it)", [-A, ry - A / 2, cropZ], [L + A, ry + A / 2, cropZ + A], alu, PRO);
+            if (withDims)
+                sticker(context, reg, (r == 0 ? "R1" : "R2") ~ "  string rail  " ~ cm(RAIL) ~ " cm", r == 0 ? [L / 2 - 150, ry - A / 2, cropZ + A / 2] : [L / 2, ry, cropZ + A], r == 0 ? NY : PZ, PX, 13, 300);
             for (var e = 0; e < 2; e += 1)
             {
                 const xf = ends[e][0];
@@ -111,6 +122,8 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
                 mOff["post" ~ r ~ e] = [ex * E, s * E, 0];
                 setOff(reg, mOff["post" ~ r ~ e]);
                 profile(context, reg, postCode[r][e], "post row " ~ rn ~ ", " ~ ends[e][2], [x0, ry - A / 2, A], [x0 + A, ry + A / 2, cropZ], alu2, PRO);
+                if (withDims)                                      // on the face toward the front (-y), text running up
+                    sticker(context, reg, postCode[r][e] ~ "  post  " ~ cm(POST) ~ " cm", [x0 + A / 2, ry - A / 2, A + POST / 2], NY, PZ, 13, 260);
             }
         }
         const tieCode = [["T1", "T2"], ["F1", "F2"]];          // [top/floor][end]; bars 1-4
@@ -122,8 +135,12 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
             mOff["ftie" ~ e] = [ex * E, 0, -E];
             setOff(reg, mOff["top" ~ e]);
             profile(context, reg, tieCode[0][e], "top tie, " ~ ends[e][2], [x0, A / 2, cropZ], [x0 + A, P - A / 2, cropZ + A], alu2, PRO);
+            if (withDims)
+                sticker(context, reg, tieCode[0][e] ~ "  top tie  " ~ cm(TIE) ~ " cm", [x0 + A / 2, P / 2, cropZ + A], PZ, PY, 13, 220);
             setOff(reg, mOff["ftie" ~ e]);
             profile(context, reg, tieCode[1][e], "floor tie, " ~ ends[e][2] ~ " (carries the tubes)", [x0, A / 2, 0], [x0 + A, P - A / 2, A], alu2, PRO);
+            if (withDims)                                          // between the two tubes
+                sticker(context, reg, tieCode[1][e] ~ " floor tie " ~ cm(TIE), [x0 + A / 2, P / 2, A], PZ, PY, 11, 115);
         }
 
         // ---------- corner brackets: 3 per corner, 8 corners ----------
@@ -162,7 +179,11 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
         const slOff = [0, 0, -E];
         setOff(reg, slOff);
         for (var k = 0; k < 2; k += 1)
+        {
             profile(context, reg, k == 0 ? "S1" : "S2", "tube sleeper (offcut of rail bar " ~ (k + 5) ~ ")", [sleeperX[k] - A / 2, aisle - SLEEPER / 2, 0], [sleeperX[k] + A / 2, aisle + SLEEPER / 2, A], alu2, PRO);
+            if (withDims)
+                sticker(context, reg, (k == 0 ? "S1" : "S2") ~ " sleeper " ~ cm(SLEEPER), [sleeperX[k], aisle, A], PZ, PY, 11, 115);
+        }
         const fixX = [-A / 2, sleeperX[0], L + A / 2, sleeperX[1]];
         const fixOff = [mOff["ftie0"], slOff, mOff["ftie1"], slOff];
         for (var t = 0; t < 2; t += 1)
@@ -265,6 +286,46 @@ export const aluTestRig = defineFeature(function(context is Context, id is Id, d
                 }
                 n += 1;
             }
+        }
+
+        // ---------- dimension lines (cm), only when assembled ----------
+        if (withDims && E == 0)
+        {
+            setOff(reg, [0, 0, 0]);
+            // overall length, on the floor in front of row A
+            dimLine(context, reg, [-A, -90, 1], [L + A, -90, 1], "81 cm overall", [L / 2, -112, 1], PZ, PX);
+            ext(context, reg, [-A, -A / 2, 1], [-A, -100, 1]);
+            ext(context, reg, [L + A, -A / 2, 1], [L + A, -100, 1]);
+            // end frame to the arm, both sides, above row A
+            const zA = cropZ + A + 45;
+            dimLine(context, reg, [0, -A / 2, zA], [armX, -A / 2, zA], cm(armX) ~ " cm  end frame to arm", [armX / 2, -A / 2, zA + 16], NY, PX);
+            dimLine(context, reg, [armX, -A / 2, zA], [L, -A / 2, zA], cm(L - armX) ~ " cm  arm to end frame", [armX + (L - armX) / 2, -A / 2, zA + 16], NY, PX);
+            ext(context, reg, [0, -A / 2, cropZ + A], [0, -A / 2, zA + 10]);
+            ext(context, reg, [L, -A / 2, cropZ + A], [L, -A / 2, zA + 10]);
+            ext(context, reg, [armX, -A / 2, armZ + 60], [armX, -A / 2, zA + 10]);
+            // arm to each row, above the arm
+            const zR = cropZ + A + 90;
+            dimLine(context, reg, [armX, 0, zR], [armX, aisle, zR], cm(aisle) ~ " cm arm to row A", [armX - 16, aisle / 2, zR], PZ, PY);
+            dimLine(context, reg, [armX, aisle, zR], [armX, P, zR], cm(P - aisle) ~ " cm arm to row B", [armX - 16, aisle + (P - aisle) / 2, zR], PZ, PY);
+            ext(context, reg, [armX, 0, cropZ + A], [armX, 0, zR + 10]);
+            ext(context, reg, [armX, P, cropZ + A], [armX, P, zR + 10]);
+            // overall width, just above the closed end's top tie
+            const xW = -A - 40;
+            dimLine(context, reg, [xW, -A / 2, cropZ + A], [xW, P + A / 2, cropZ + A], "43 cm overall (rows 40 cm apart)", [xW - 16, P / 2, cropZ + A], PZ, PY);
+            ext(context, reg, [-A, -A / 2, cropZ + A], [xW - 10, -A / 2, cropZ + A]);
+            ext(context, reg, [-A, P + A / 2, cropZ + A], [xW - 10, P + A / 2, cropZ + A]);
+            // heights, outside the closed end at row A's corner
+            const xH = -A - 70;
+            dimLine(context, reg, [xH, -A / 2, 0], [xH, -A / 2, cropZ + A], "67 cm overall height", [xH - 18, -A / 2, (cropZ + A) / 2], NY, PZ);
+            ext(context, reg, [-A, -A / 2, cropZ + A], [xH - 10, -A / 2, cropZ + A]);
+            const xH2 = L + A + 150;                           // outside the open end
+            dimLine(context, reg, [xH2, -A / 2, 0], [xH2, -A / 2, armZ], cm(armZ) ~ " cm arm base", [xH2 + 16, -A / 2, armZ / 2], NY, PZ);
+            dimLine(context, reg, [xH2, -A / 2, armZ], [xH2, -A / 2, cropZ], cm(cropZ - armZ) ~ " cm arm base to string rail", [xH2 + 16, -A / 2, armZ + (cropZ - armZ) / 2], NY, PZ);
+            ext(context, reg, [L + A, -A / 2, cropZ], [xH2 + 10, -A / 2, cropZ]);
+            // stem spacing, along row A's string rail top
+            dimLine(context, reg, [armX - 150, STEM_OFF, cropZ + A + 12], [armX + 75, STEM_OFF, cropZ + A + 12], "stems 7.5 cm apart", [armX - 37, STEM_OFF + 18, cropZ + A + 12], PZ, PX);
+            // how far the tubes run out, on the floor between them
+            dimLine(context, reg, [L, aisle, 1], [tubeX1, aisle, 1], "tubes run " ~ cm(tubeX1 - L) ~ " cm out (each tube " ~ cm(tubeX1 - tubeX0) ~ " cm)", [L + (tubeX1 - L) / 2, aisle - 20, 1], PZ, PX);
         }
 
         // ---------- size reference ----------
@@ -461,6 +522,81 @@ function floorText(context is Context, reg is box, txt is string, leftAt is arra
     const q = qCreatedBy(tag, EntityType.BODY);
     setProperty(context, { "entities" : q, "propertyType" : PropertyType.NAME, "value" : "CUT PLAN | label: " ~ txt });
     setProperty(context, { "entities" : q, "propertyType" : PropertyType.APPEARANCE, "value" : color(0.98, 0.98, 0.96) });
+}
+
+// ---------- labels and dimension lines ----------
+
+const DIM_COL = color(0.10, 0.35, 0.85);
+
+// a sticker: dark letters on a white plate lying on a face (centre `at`, outward normal n, text along xd), moved
+// with the current explode offset so it stays on its piece
+function sticker(context is Context, reg is box, txt is string, at is array, n is array, xd is array, h is number, maxW is number)
+{
+    label(context, reg, txt, at, n, xd, h, maxW, color(0.1, 0.1, 0.12), color(0.98, 0.98, 0.96), "LABEL | ");
+}
+
+function label(context is Context, reg is box, txt is string, at is array, n is array, xd is array, h is number, maxW is number, ink is Color, paper is Color, prefix is string)
+{
+    const base = [at[0] + n[0] * 0.6, at[1] + n[1] * 0.6, at[2] + n[2] * 0.6];
+    const g = makeText(context, reg, txt, base, vector(n[0], n[1], n[2]), vector(xd[0], xd[1], xd[2]), h, maxW, 0.8);
+    setProperty(context, { "entities" : qOwnedByBody(g, EntityType.FACE), "propertyType" : PropertyType.APPEARANCE, "value" : ink });
+    const bb = evBox3d(context, { "topology" : g });
+    const pad = 0.3 * h;
+    var lo = [0, 0, 0];
+    var hi = [0, 0, 0];
+    for (var i = 0; i < 3; i += 1)
+    {
+        if (n[i] != 0)
+        {
+            lo[i] = min(at[i] + n[i] * 0.1, at[i] + n[i] * 0.6);
+            hi[i] = max(at[i] + n[i] * 0.1, at[i] + n[i] * 0.6);
+        }
+        else
+        {
+            lo[i] = bb.minCorner[i] / millimeter - pad;
+            hi[i] = bb.maxCorner[i] / millimeter + pad;
+        }
+    }
+    const pid = nextId(reg);
+    fCuboid(context, pid, { "corner1" : v3mm(lo), "corner2" : v3mm(hi) });
+    opBoolean(context, nextId(reg), { "tools" : qUnion([qCreatedBy(pid, EntityType.BODY), g]), "operationType" : BooleanOperationType.UNION });
+    finish(context, reg, pid, prefix ~ txt, paper);
+}
+
+// a blue dimension line from p to q with arrowheads, and its text at `at` (plane normal n, text along xd)
+function dimLine(context is Context, reg is box, p is array, q is array, txt is string, at is array, n is array, xd is array)
+{
+    const P0 = v3mm(p);
+    const Q0 = v3mm(q);
+    const u = normalize(Q0 - P0);
+    const ah = 14 * millimeter;
+    const lid = nextId(reg);
+    fCylinder(context, lid, { "bottomCenter" : P0 + u * ah, "topCenter" : Q0 - u * ah, "radius" : 1.1 * millimeter });
+    finish(context, reg, lid, "DIM | " ~ txt, DIM_COL);
+    const a1 = nextId(reg);
+    fCone(context, a1, { "bottomCenter" : P0 + u * ah, "topCenter" : P0, "bottomRadius" : 4 * millimeter, "topRadius" : 0.2 * millimeter });
+    finish(context, reg, a1, "DIM | arrow", DIM_COL);
+    const a2 = nextId(reg);
+    fCone(context, a2, { "bottomCenter" : Q0 - u * ah, "topCenter" : Q0, "bottomRadius" : 4 * millimeter, "topRadius" : 0.2 * millimeter });
+    finish(context, reg, a2, "DIM | arrow", DIM_COL);
+    label(context, reg, txt, at, n, xd, 15, 2000, DIM_COL, color(1, 1, 1), "DIM | ");
+}
+
+// a thin extension line
+function ext(context is Context, reg is box, p is array, q is array)
+{
+    const pid = nextId(reg);
+    fCylinder(context, pid, { "bottomCenter" : v3mm(p), "topCenter" : v3mm(q), "radius" : 0.5 * millimeter });
+    finish(context, reg, pid, "DIM | extension line", color(0.45, 0.6, 0.9));
+}
+
+// mm -> cm text with at most one decimal: 610 -> "61", 188.5 -> "18.9", 375 -> "37.5"
+function cm(mm is number) returns string
+{
+    const t = round(mm);
+    const whole = floor(t / 10);
+    const tenth = t - whole * 10;
+    return tenth == 0 ? ("" ~ whole) : (whole ~ "." ~ tenth);
 }
 
 // ---------- helpers ----------
