@@ -28,6 +28,11 @@ UPDATES=${3:-20000}; SCALE=${4:-}; FROM=${5:-10000}
 ACCUM=${ACCUM:-2}                    # 2 x 32 = v6b64's 64 per update (see the header)
 BATCH=${BATCH:-32}                   # the largest that fits at 320x240 (measured 2026-11-30)
 WORKERS=${WORKERS:-4}                # 4 kept the GPU fed at 320x240 (data_s 0.003, 2026-11-30 benchmark)
+# ⚠️ lerobot keeps up to 100 open video decoders per data worker (video_utils.py, LEROBOT_VIDEO_DECODER_CACHE_SIZE;
+# pin 5aa74557). With 4 workers on v7_s5 that outgrew MemoryMax 12G: act_teacher_v7s5b64 was killed at loop step 28,456
+# (2026-12-01 08:32). Resumed from loop 020000 with 50 (--resume=true --config_path=<ckpt>/pretrained_model/
+# train_config.json, same data order) and it ran to the end without trouble.
+DECODERS=${DECODERS:-50}
 STEPS=$((UPDATES * ACCUM)); SAVE=$((5000 * ACCUM))   # a checkpoint every 5k updates, as v6b64
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
@@ -35,7 +40,8 @@ ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"  
 [[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H training $RUN" \
-  bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True && lerobot-train \
+  bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && lerobot-train \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
     --policy.type=act --policy.device=cuda --policy.dropout=0.0 --policy.push_to_hub=false \
     --policy.optimizer_lr=3e-5 --policy.optimizer_lr_backbone=3e-5 --policy.optimizer_weight_decay=1e-4 \
