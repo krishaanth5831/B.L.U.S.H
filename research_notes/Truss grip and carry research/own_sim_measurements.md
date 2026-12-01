@@ -1512,3 +1512,44 @@ Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each r
 - **Storage moved to Drive (K7 2026-11-30):** the 17 Hub repos (~90 GB) copied to MyDrive/hf_backup_2026-11-30 by
   `sim/colab_hub_to_drive.ipynb` (run through Chrome), every file checked read back from Drive (ALL 17 REPOS PASS),
   then deleted from the Hub. v7 is built on Colab from the Drive copy of v6 + the 600 new episodes (tars + MANIFEST).
+
+## 34. Dataset v7 at 320x240 on the laptop, then every policy on one test (2026-11-30 to 12-01; owner: "we will try training on downsampled video and if it doesn't work then we will switch back to full size videos", "no no downsample v7 video", "I want all Evals over every policy that we still have from v1")
+
+Raw notes: `outputs/notes/2026-11-30_downsample/` (PREDICTIONS.md), `outputs/notes/2026-12-01_all_evals/` (RESULTS.md,
+run_all_evals.sh, logs).
+
+- **Why 320x240:** at 640x480 the laptop's GPU (RTX 1000 Ada, 6 GB) fits a batch of 8; at 320x240 a step is 3.6x
+  faster at equal batch and 32 fits. 20k (trained at 640) given 320-quality pictures (`eval_truss --img-scale 0.5`)
+  fell 57 -> 38/100 (never cut 26 -> 46): it uses fine detail when aiming, so only a policy TRAINED at 320 could answer.
+- **Data:** v6 came back from Drive as 57 tar pieces (`sim/colab_v6_pieces.ipynb`, each file checked against the
+  Hub's record), shrunk by `sim/scripts/downsample_dataset.py` and merged with the shrunk 600 new episodes
+  (`merge_parts.py`): `blush_sim_teacher_v7_s5`, 1,998 episodes / 957,095 frames, picture gate PASS (11,988 frames),
+  29 GB on the laptop.
+- **Training:** `sim/scripts/train_laptop.sh act_teacher_v7s5b64 krish5831/blush_sim_teacher_v7_s5 20000 0.5 10000`,
+  the v6b64 recipe (64 per update as 2 x 32 accumulated, learning rate 3e-5 constant, full precision), 0.50 s per loop
+  step. ⚠️ The memory cap killed it at loop step 28,456 (lerobot's video decoder cache: now set in train_laptop.sh);
+  resumed from loop 020000 with the same data order, and the resumed loss matched the first run's.
+- **Result (heldout_v5, 100 scenes, policy only, `--img-scale 0.5`): 10k 52, 15k 22, 20k 62/100, the best policy so
+  far** (v6b64 at 640: 36, 48, 57). Against v6b64 20k scene by scene: both 39, only v7 23, only v6b64 18, neither 20;
+  exact sign test p = 0.53, so 320x240 loses nothing but is not proven better. v7 20k cuts more (83 vs 74, never cut
+  17 vs 26) and more cleanly (52 vs 45); closest median 9.1 vs 7.2 mm. The 15k dip is a checkpoint-to-checkpoint swing
+  at a constant learning rate, not the resume.
+- **Every policy we still have, on today's test** (owner 12-01, "Every checkpoint, 25 scenes", then the best of each on
+  all 100; 81 tests, every hold scene left alone by the start guard). Best checkpoint of each, 100 scenes:
+
+  | Policy (checkpoint) | Success | Old rule | First closing + held | Clean | Cut | Never cut | In crate | Closest |
+  |---|---|---|---|---|---|---|---|---|
+  | onelayout_v1 (40k) | 0 | 0 | 0 | 0 | 0 | 100 | 0 | 229.3 mm |
+  | v3 (45k) | 28 | 27 | 10 | 23 | 57 | 43 | 29 | 13.6 mm |
+  | v5 (70k) | 18 | 13 | 17 | 15 | 41 | 59 | 15 | 13.3 mm |
+  | v5_mj4 (100k) | 21 | 14 | 19 | 17 | 48 | 52 | 21 | 12.4 mm |
+  | v5b64 (45k) | 47 | 41 | 45 | 37 | 73 | 27 | 45 | 7.2 mm |
+  | v6b64_blend (15k+20k+25k) | 53 | 48 | 51 | 44 | 80 | 20 | 49 | 5.6 mm |
+  | v6b64 (20k) | 57 | 53 | 53 | 45 | 74 | 26 | 56 | 7.2 mm |
+  | **v7 320x240 (20k)** | **62** | **51** | **57** | **52** | **83** | **17** | **53** | **9.1 mm** |
+
+  25-scene curves (successes of 25): v3 peaks 9 at 45k and ends 3 at 100k; v5 peaks 7 at 70k; v5b64 18 at 45k, 8 at
+  70k; v6b64 16 at 20k, 4 at 30k; v7 5k 13, 10k 15, 15k 8, 20k 23. Full curves in RESULTS.md.
+- **Read:** the recipe was the biggest step (v5 -> v5b64, same data, batch 8 -> 64: 18 -> 47); data since then added
+  +10 (v6b64) and +5 (v7). Every long run peaks mid-way and slides (v3 and v5b64 at 45k, v6b64 at 20k). v3 beats v5
+  (28 vs 18), not explained. onelayout_v1 never cuts.
