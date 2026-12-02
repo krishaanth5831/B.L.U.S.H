@@ -1097,6 +1097,13 @@ def main():
                     # (post-mortem 2026-11-20: the policy's arm ends its turn about 3 deg short of the stalk).
                     w_now["cmd"] = [round(float(cmd[f"{j}.pos"]), 2) for j in expert.arm_map.JOINTS]
                     w_now["q"] = [round(float(obs[f"{j}.pos"]), 2) for j in expert.arm_map.JOINTS]
+                    if (handed is not None or a.teacher_drives) and finisher is None:
+                        # the teacher's leg in this frame and how far along its path (0-1; None on a held pose).
+                        # Added 2026-12-02: 7 of the v8 DAgger trial's 48 rescues sat with the jaw open until the
+                        # 45 s limit and the log could not say in which leg (traces before that date don't have it)
+                        g_t = T.legs[min(T.i, len(T.legs) - 1)]
+                        w_now["leg"] = g_t.name
+                        w_now["leg_s"] = None if g_t.W is None else round(float(T.s / max(g_t.L, 1e-9)), 3)
                     if ex is not None:     # --inference-delay / --refine-aim: "plan" / "refresh" in this frame
                         w_now["plan"] = ex.last if handed is None else None
                     if robot.cutters[k].cut_t is None:
