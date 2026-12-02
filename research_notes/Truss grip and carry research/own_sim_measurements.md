@@ -1553,3 +1553,50 @@ run_all_evals.sh, logs).
 - **Read:** the recipe was the biggest step (v5 -> v5b64, same data, batch 8 -> 64: 18 -> 47); data since then added
   +10 (v6b64) and +5 (v7). Every long run peaks mid-way and slides (v3 and v5b64 at 45k, v6b64 at 20k). v3 beats v5
   (28 vs 18), not explained. onelayout_v1 never cuts.
+
+## 35. Where v7 fails, 100 new scenes, and the v8 plan (2026-12-01 night; owner: "run analysis on all the test episodes on the v7 20k checkpoints and try to understand where it fails, what are usually common causes of failure and how to fix it so we can make an even better v8 to reach 70% success rate and also test on 100 new episodes")
+
+Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2026-12-01_v7_failures/`. New tools:
+`sim/scripts/fail_buckets.py`, `last_look.py`, `sightlines.py`. New test list: `sim/heldout_v7.jsonl`.
+
+- **The failures are the close.**
+  - heldout_v5, act_teacher_v7s5b64 20k, 62/100: never cut 17 (the jaw closed about 1 cm beside the stalk, all
+    17), lost at the cut 12 (stalk a median 5.9 mm short of the blade, the arm stopped: 12 of 12 traced),
+    spoiled 5, lost later 4.
+  - After a clean cut the carry and release are fine (drop autopsy: 57 let go over the crate, 3 beside it).
+  - A traced rerun gave 60, with the same answer in 94 of 100 scenes.
+  - 10k and 20k: both solve 38 scenes, only 20k 24, only 10k 14.
+- **The close is decided 0.9 to 2.2 s ahead (median 1.35 s)**, by the plan made at frame 100, when the jaw is still
+  2-4 cm away. Success by that distance: under 20 mm 73 %, 20-30 mm 67 %, 30-45 mm 55 %, over 45 mm 29 %.
+- **The half by the crate (x >= 300 mm).** Success 21/49 against 41/51 in the near half.
+  - The stalk's spread in the jaw at the close is 5.0/7.0 mm (x/z, robust), against 3.0/3.9.
+  - Closes more than 1 cm off: 14 against 2.
+  - Both fixed lenses stand at x = 20 mm: 0.44 m from these targets against 0.29 m, and their lines of sight cross
+    at 49° against 77°.
+  - The aim has no bias (jaw position at the close against the cut point: slope 0.99 / 1.00).
+  - The arm hides the cut point at the last plan in only 6 of 49 scenes (4 of 29 failures); rays were cast with the
+    traced arm pose.
+  - v6b64 at 640 misses there just as often, so more pixels alone do not fix it.
+- **Planning more often fails in its own way.**
+  - Every 25 frames: 50/100. The shallow cuts nearly vanish (12 -> 3), but 21 scenes never close. Each plan again
+    puts the close about 1.4 s ahead; in 9975041 the jaw command falls to 24-25 at the end of each plan and jumps
+    back to 27 at the next, for 40 s, 7-9 mm from the cut point.
+  - ACT's averaging (0.01, older plans weigh more): 63/100, no gain (11 vs 10 scenes only one of the two solves).
+  - The close follows the plan's clock, not the sight of the stalk in the jaw (the v6 teacher closes on a clock).
+- **100 new scenes** (`heldout_v7.jsonl`: seeds 9990000-9990061 / 9995000-9995063, teacher dry run, 100 of 126,
+  `--world crate23 --rig trio --layout-rig base`): v7 20k scores **60/100**.
+  - Per half: near 44/59, by the crate 16/41. Weighted to heldout_v5's 51/49 mix of halves: 57.
+  - The failures are the same: never cut 20, lost at the cut 11, spoiled 8, lost later 1.
+  - Both lists together: 122/200.
+  - v6b64 20k on the new scenes: 59/100 (near half 38/59, by the crate 21/41). Over both lists v7 122 against
+    v6b64 116 (only v7 43, only v6b64 37, p 0.58): v7 is NOT measurably better. It traded never cut (29 -> 20)
+    for lost at the cut (5 -> 11).
+- **v8 plan (recording and training need the owner's go):**
+  1. A second DAgger round at the stalk, recorded with v7 20k planning every 25 frames. The teacher takes over when
+     the jaw waits near the stalk, closes off the cutting zone, or is stuck short, then lines up and closes. Plus
+     teacher episodes with a varying wait before the close. Then v8 at 320x240 on the laptop, tested at 25 and 100.
+  2. A cool-down with EMA from v7 20k (laptop, about 1.5 h).
+  3. A lens nearer the crate end: a paper check with `whatif/camera_score.py` first, then a re-render of v7 from
+     the saved states.
+
+  70 % is measured on both lists: 140/200, scene by scene against v7 20k's 122.
