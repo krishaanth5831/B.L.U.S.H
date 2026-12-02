@@ -34,6 +34,10 @@
   inference delay like the real arm's. None gains on both test lists. Playing fewer actions per plan only swaps one
   failure at the close for the other. The refiner helps by the crate but costs more in the near half. Blends make it
   worse. A real-arm delay of 100 ms costs nothing; at 333 ms more fruit gets knocked off.
+- **v8 step 1 (run 2 Dec): without the 211 back-off rescues the hesitation is gone, but success is not shown to
+  change.** Planning every 25 frames, the jaw never closes in 2 of 100 scenes (v7: 21). At 100 per plan it scores
+  116 of 200 against v7's 122 (p 0.55). It closes beside the stalk more often (59 scenes against 37) and loses the
+  truss at the cut less often (9 against 23).
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -210,11 +214,12 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 2 Dec 14:10** (K7 gave the go for items 1-4 that day): item 0 done (below). Item 1 trains since 14:00 as
-`act_teacher_v7nobackoff_s5b64`, its readout written down beforehand (`outputs/notes/2026-12-02_v8_step1/README.md`).
-Item 2's code is in (`eval_truss.py --wait-mm --slide-unless-blocked --record-like`) and a 25-rescue trial part is
-recording; the full round (300 rescues) follows it. Item 3's script is ready (`sim/scripts/cooldown_laptop.sh`) and runs
-after item 1. Item 4 (the camera, on paper) starts now.
+**Status, 2 Dec 22:00** (K7 gave the go for items 1-4 that day): item 0 done, no gain. Item 1 done: the hesitation
+is gone, success is not shown to change (below). Item 2: the trial is recorded and checked (below); the full round
+records tonight as designed, every part separately named and nothing merged. Three questions are open for K7: keep
+the 211 rescues or not, plan every 25 or every 100, smooth the teacher's takeover first or not. Item 3 starts
+tonight from v7 20k (116 against 122 is a tie, and a tie goes to v7); its readout is written down beforehand
+(`outputs/notes/2026-12-02_v8_step3/README.md`). Item 4 is done on paper (below).
 
 0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
    like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
@@ -250,14 +255,35 @@ after item 1. Item 4 (the camera, on paper) starts now.
      (53 against 57). Averaging weights belongs in a cool-down with a falling learning rate (item 3).
    - **A real-arm delay of 100 ms costs nothing** (the same answer in 96 of 100 scenes). At 333 ms the successes hold
      (57) but more fruit gets knocked off (12 scenes against 5): keep the real arm's delay near 100 ms.
-   - ACT's averaging of overlapping plans at 0.1 (one more setting to close that question) runs later, beside the step 1
-     training. No combination was tested: no setting gained on both lists, so there was nothing to combine.
+   - ACT's averaging of overlapping plans at 0.1 (one more setting to close that question) has not run: there was
+     no free slot beside the step 1 training. No combination was tested: no setting gained on both lists, so there was nothing to combine.
 1. **Test whether the back-off rescues hurt: retrain on v7 without them.** Take the 211 rescues that begin by backing
    off out of v7: 1,998 → 1,787 episodes. Keep the 80 slide-ins and the 9 re-plans. Each part's eval log names
    every recorded rescue's start in recording order, and merge_parts.py's order maps them to episode numbers. Train at 320x240 on the laptop
    with v7's recipe (20k updates, about 6 h, no recording) and test at 100 and 25 on both lists. If never-closed at 25
    falls back toward v6b64's 12 and success rises, the data was the problem. If nothing changes, it was not, and item
    2 needs rethinking. Cheapest decisive step.
+
+   **Result, 2 Dec** (`act_teacher_v7nobackoff_s5b64`, 20k updates; the readout was written down before the
+   training; `outputs/notes/2026-12-02_v8_step1/`). Scene by scene against v7 20k:
+
+   | Test | Without the 211 | v7 20k | Both / only it / only v7 / neither | p |
+   |---|---|---|---|---|
+   | heldout_v5, 100 per plan | 61 | 62 | 43 / 18 / 19 / 20 | 1.00 |
+   | heldout_v7, 100 per plan | 55 | 60 | 41 / 14 / 19 / 26 | 0.49 |
+   | **both lists, 100 per plan** | **116** | **122** | 84 / 32 / 38 / 46 | **0.55** |
+   | heldout_v5, 25 per plan | 57 | 50 | 33 / 24 / 17 / 26 | 0.35 |
+
+   - **The hesitation is gone.** At 25 per plan the jaw never closes in 2 of 100 scenes (v7: 21, v6b64: 12); by the
+     strict trace rule 0 (v7: 16). So the back-off rescues did cause it.
+   - **Success is not shown to change:** 116 against 122 of 200 at 100 per plan, 57 against 50 at 25 on one list
+     (the second list at 25 is running). Neither outcome written down beforehand fits: the hesitation fell and
+     success did not rise.
+   - Described after the fact, not tested: at 100 per plan it closes beside the stalk more often (59 scenes against
+     37) and loses the truss at the cut less often (9 against 23). In 28 of its 59 closes beside the stalk, the
+     stalk was more than 6 mm short of the blade (v7: 2 of 37).
+   - Its own checkpoints on heldout_v5: 10k 49, 15k 42, 20k 61 (v7: 52 / 22 / 62).
+   - Open, K7's call: whether v8's data keeps the 211 rescues, and whether v8 plans every 25 or every 100.
 2. **A DAgger round that closes from near the stalk.** With v7 20k (or item 1's policy) planning every 25 frames,
    the teacher takes over when:
    - the jaw has waited near the stalk without closing (a new trigger),
@@ -273,9 +299,29 @@ after item 1. Item 4 (the camera, on paper) starts now.
    the gate fired after the damage was done (9 a neighbour already swung 15 mm or more), so those had no rescue. The
    teacher took over in 48 and 35 of those ended in the crate. **25 were kept (31 % of the scenes): all 25 begin with
    the slide-in** (none backs off, no slide was blocked), 20 of them on the new trigger (the jaw within 30 mm of the
-   stalk for 2 s without closing). Of the 23 rescues not kept, 7 closed without the blade ever touching the stalk, 9
+   stalk for 2 s without closing). Of the 23 rescues not kept, 7 never cut (the teacher froze, see the checks), 9
    moved a neighbour or knocked a fruit off, 4 stalled a joint, 2 never lined the stalk up, 1 missed the crate. A kept rescue is about 350 frames and 27 MB of video
    at 640x480. 300 kept means about 970 scenes.
+
+   **Checks on the trial, 2 Dec evening** (replays with a per-frame trace, nothing recorded;
+   `outputs/notes/2026-12-02_v8_dagger/`):
+   - **The 7 that never cut: the teacher froze on its slide with the jaw open.** An earlier version of this report
+     said the jaw closed beside the stalk; it never closed. In 6 of the 7 the policy had already pushed the jaw
+     past the stalk when the teacher took over. The teacher then moved back along its slide path and stopped
+     part-way, with the arm free, until the scene's 45 s ran out. The likely cause is the teacher's sag correction
+     taking the hand-over offset for sag; a replay that logs it is still to run.
+   - **The kept rescues do not start with a retreat.** Tracked by the jaw's own position, 1 of 25 pulls back from
+     the stalk (9 mm, for 0.13 s).
+   - **But a slide-in rescue starts with a jump.** The teacher's first recorded command is a median 7.4 joint units
+     from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode it is 1.6, in v7's 211
+     back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own 80 slide-in rescues
+     have the same jump (7.8; 66 of 80 at 5 or more), and both policies trained on them. No run exists without
+     them, so whether it harms is unknown. The full round takes these from 80 to 380 episodes.
+   - **The round as designed fits one of four combinations.** 20 of the 25 kept rescues come from the "waited"
+     trigger, and the waiting only shows with v7's data played at 25 per plan (21 of 100 scenes never close; step
+     1's policy 2; at 100 per plan 0 and 1 of 200).
+   - The trial drew 104 seeds. For 24 the teacher had no plan, and those were skipped before the policy played:
+     80 scenes were played.
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
    `--ema.enable=true`, on the laptop (about 1.5 h, no Colab units). It targets the checkpoint-to-checkpoint
    reshuffling (10k vs 20k: 38 / 24 / 14). Expected 0-5 points; worth doing at the end of any v8 run.
@@ -284,6 +330,15 @@ after item 1. Item 4 (the camera, on paper) starts now.
    (pixels per mm, crossing angle, stalk and blade seen before the cut, room for the arm and the carried truss). Only
    if one scores well, re-render v7's pictures from the saved states (`remake_pictures.py`, no re-recording) and
    retrain.
+
+   **On paper, 2 Dec** (`outputs/notes/2026-12-02_v8_step4/`; nothing re-rendered, nothing trained). The best spot
+   for a third lens is 5 cm behind rail R0 beside the arm, 42 cm up. With today's two lenses it gives the half by
+   the crate a 3D fix of the cut point at the start in 98 % of 90 scenes (today 72 %) and a 3D error of 4.8 mm
+   (today 6.5). The arm stays 5.1 cm or more from its post. Plants or the carried truss come within 4 cm of the
+   post in 4 of 120 recorded episodes, against 3 of 120 for today's upright. **It does not see the cut better:**
+   stalk and blade seen before the cut 94 %, at the cut 89 %, as today. v7's misses by the crate are at the close,
+   so the gain is unknown and could be small. Testing it means re-rendering v7's pictures with a fourth picture and
+   a retrain (several hours; K7's go needed).
 5. **Fruit knocked off** (5-8 scenes per list; the teacher's own 4 failures): lower priority. Most come with a
    misplaced close.
 
