@@ -33,6 +33,10 @@ WORKERS=${WORKERS:-4}                # 4 kept the GPU fed at 320x240 (data_s 0.0
 # (2026-12-01 08:32). Resumed from loop 020000 with 50 (--resume=true --config_path=<ckpt>/pretrained_model/
 # train_config.json, same data order) and it ran to the end without trouble.
 DECODERS=${DECODERS:-50}
+# EXTRA: more lerobot-train arguments, each word quoted for the unit's bash -c (v8 step 1, 2026-12-02:
+#   EXTRA="--dataset.exclude_episodes=[...]" from sim/scripts/v7_backoff_rescues.py). WATCH=0: no test unit (dry runs).
+EXTRA=${EXTRA:-}; WATCH=${WATCH:-1}
+EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
 STEPS=$((UPDATES * ACCUM)); SAVE=$((5000 * ACCUM))   # a checkpoint every 5k updates, as v6b64
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
@@ -47,7 +51,8 @@ systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 
     --policy.optimizer_lr=3e-5 --policy.optimizer_lr_backbone=3e-5 --policy.optimizer_weight_decay=1e-4 \
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=200 --wandb.enable=false \
-    --output_dir=outputs/train/$RUN --job_name=$RUN > outputs/train_$RUN.log 2>&1"
+    --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
+[[ $WATCH == 1 ]] || { echo "started $U ($UPDATES updates = $STEPS loop steps), no test unit (WATCH=0)"; exit 0; }
 # The test settings of every v6b64 score (the 57/100 of 20k): heldout_v5's 100 scenes, the policy looks every 100
 # frames, world crate23, rig base, both guards. --img-scale gives the policy the pictures it was trained on.
 ARGS="--headless --no-dr --no-yolo --n-action-steps 100 --world crate23 --layout-rig base --start-guard --clip-actions \
