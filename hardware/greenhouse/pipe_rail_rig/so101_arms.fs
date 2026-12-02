@@ -26,7 +26,7 @@ export const so101Arms = defineFeature(function(context is Context, id is Id, de
         const inst = newInstantiator(id + "arms");
         var qs = [];
         const builds = [[ArmReachA::build, ArmReachB::build], [ArmStartA::build, ArmStartB::build]];
-        for (var k = 0; k < 2; k += 1)
+        for (var k = 0; k < size(info.armX); k += 1)   // one arm on the alu rig (2026-11-30), two on v4
         {
             const yaw = rotationAround(line(vector(0, 0, 0) * meter, vector(0, 0, 1)), info.armYaw[k] * degree);
             const T = transform(vector(info.armX[k], info.aisle, info.armZ) * millimeter) * yaw;

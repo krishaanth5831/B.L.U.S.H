@@ -189,6 +189,13 @@ scenes come, not balanced like the dataset: 13 of the 20 targets hang in the fir
 scenes from seeds 9970000-9970063 and 9975000-9975060 (never recorded, tuned on or gated on) that a clean teacher-v5
 dry run with `--retries 6` solved (100 of 125 tried), as scenes come: `generate_truss.py --teacher --no-dr --no-yolo
 --dry --noise-share 0 --retries 6 --seed-start 9970000 --episodes 50 --max-attempts 400` (and 9975000).
+`heldout_v7.jsonl` (2026-12-01, K7: "also test on 100 new episodes"): 100 more scenes, from seeds 9990000-9990061
+and 9995000-9995063. Nothing was recorded, tuned, gated or tested there before (`heldout_v5b.jsonl`, the earlier
+fresh list, is 9980000/9985000). They were picked the same way, by a clean teacher dry run (100 of 126 tried), with
+the world and rigs spelled out, since the code's default world has been crate30 since 2026-11-24:
+`generate_truss.py --teacher --no-dr --no-yolo --dry --noise-share 0 --retries 6 --world crate23 --rig trio
+--layout-rig base --seed-start 9990000 --episodes 50 --max-attempts 400` (and 9995000). The scenes are as they came:
+59 targets sit in the near half of the row (x < 300 mm), against heldout_v5's 51, so compare scores per half.
 `--holds 5` adds nothing-ready scenes, where the arm must stay home; they're reported apart.
 
 ACT on dataset v5 (2026-11-19, K7's go): `sim/scripts/train_and_test.sh act_teacher_v5 krish5831/blush_sim_teacher_v5`
@@ -229,11 +236,37 @@ makes the arm leave in nothing-ripe scenes (2/20 with `--unstretch`). None of th
 dataset store frames so that each depends on its own picture only (`scripts/postmortem_v5/encoder_leak_test.py`
 lists the settings that do) and pass live pictures through the same step at test time.
 
-### Dataset v6: three cameras, the old 800 re-made + 600 new (trial 2026-11-27; the full run is in flight)
+### Dataset v6: three cameras, the old 800 re-made + 600 new (recorded 2026-11-27, on the Hub since 2026-11-28)
 
 K7 2026-11-26: the teacher, the gripper and the base stay; "more varied episodes", "3 cameras instead of 2 but also
 placed in a more calculated location", the post-mortem's fixes, "another 600 episodes on top of the previous 800".
-Measurements and choices: `research_notes/Truss grip and carry research/own_sim_measurements.md` sections 21-27.
+Measurements and choices: `research_notes/Truss grip and carry research/own_sim_measurements.md` sections 21-28.
+**State (2026-11-28):** `krish5831/blush_sim_teacher_v6` is private on the Hub, every file checked against the
+local copy (size and checksum) before that copy was deleted: 1,398 episodes (799 re-made + 599 new, 124 of them
+nothing-ripe), 664,809 frames, 51.3 GB of video, picture gate 8,388 of 8,388. Every episode with its scene, part and
+zone: `seed_plan_v6/episodes.jsonl` (`scripts/v6_check.py table`). K7's go of 2026-11-28 ("upload the dataset to the
+hub and get rid of the local version", "delete the 57 part folders, trial merge, review videos", "i want that
+episode out"): episode 953 of the first merge (1,399 episodes, 665,314 frames, gate 8,394) was taken out (below),
+the parts were merged again and checked, the merge uploaded; the local dataset, its 57 parts, the trial merge and
+the review videos are deleted. The laptop's policy tests read only its `meta/` folder, fetched back from the Hub
+(a few MB). Training on it: `colab_train_act_v6.ipynb` (run `act_teacher_v6b64`).
+
+One rough episode, found the same evening: **episode 953** (new part 06, episode 4, seed 10100475). During the
+carry, 4 s after the cut, the hanging truss is swept against the camera post: two fruit meet the rod at about
+1 m/s, are held up on it for four frames and slip past. The post is a solid in the new recordings (below), so the
+pictures show what happened; it is a rough carry, not an error in the data. Found by
+`whatif/camera_sweep_logs.py touch --sessions v6new` over the 36 new episodes whose arm or plants came within 6 cm of
+the line under the lenses; in the other 35 nothing touches the post or the housings. The 800 old episodes were
+checked the same way before the re-make (notes section 26: nothing touches).
+**Taken out, 2026-11-28** (K7: "i want that episode out") with `scripts/v6_drop_episode.py` (its header has the
+command): the part is written again without the episode, every kept frame copied as stored (nothing re-compressed:
+all 10,662 kept frames of each camera decode to the same pixels as before, the part's gate passes), then the parts
+are merged again with `merge_parts.py` and checked with `v6_check.py merged` (commands below). ⚠️ Every episode
+behind it moved up by one: episode numbers written before 2026-11-28 (notes sections 26-29, the state logs'
+`session.json`) count the 1,399-episode merge. Its zone (x2z1) is one episode short of the plan; filling it is a new
+recording, which needs K7's go.
+(⚠️ This paragraph first said the post was not a solid in the new recordings and the fruit passed through it. Wrong,
+corrected 2026-11-27 late; notes section 29.)
 
 - **Rig `trio`** = cameras `high`, `low`, `claw` (`scene.CART_CAMS`): both fixed cameras on one upright 35 cm to the
   left of the arm base and 10 cm toward the row, lenses 42 cm and 5 cm above the deck. `high` gives the cue numbers.
@@ -241,20 +274,29 @@ Measurements and choices: `research_notes/Truss grip and carry research/own_sim_
   with the new ones: every v6 command takes `--world crate23 --rig trio --layout-rig base` (the recorder, the
   re-make, `base_grid.py`, `view_scene.py`); `eval_truss.py` takes the rig from the checkpoint and needs
   `--world crate23 --layout-rig base`.
+  ⚠️ "Shown" does not mean drawn only. The old bracket decides which plants stand there and which truss is ripe;
+  then the model is composed again with rig trio's post and housings as ordinary solids and without the old
+  bracket (`truss_scene._build_once`). So in the 600 new episodes and in every policy test the new brackets are
+  solid. Only the 799 re-made episodes were recorded with the old bracket and have the new ones drawn afterwards.
 - **The old 800 get the new cameras** from the logged simulator states (`remake_pictures.py`; 799 of them: v5
   episode 353 does not rebuild on MuJoCo 4.0.1). ⚠️ The states live in `~/.cache/blush_sim/states`, a cache folder.
   A second copy is in `~/datasets/blush_sim_states` (K7 2026-11-27; every file checked against
   `MANIFEST.sha256` in that folder). ⚠️ It is on the same disk: it covers a wiped cache, not a dead drive.
+  A third, off the laptop (K7 2026-11-28, "make a copy of the saved simulator states somewhere on my google
+  drive"): `MyDrive/01 Robotics data (Vinea)/blush_sim_states/blush_sim_states_2026-11-28.tar` on K7's own Google Drive, one tar of that
+  second copy as it was on 2026-11-28 (3,835,074,560 bytes, sha256 6f7608514ccabf94...0d9efb8e6, a README.txt
+  beside it), put there by `colab_states_to_drive.ipynb` and read back through the Drive mount with that sha256.
 - **The 600 new** come from seed plans (`sim/seed_plan_v6`: one list of scenes per part of 25 episodes, made by
   `scripts/v6_seed_plan.py` from a census of the fresh seeds 10100000-10104499): old + new together level over
   where the truss hangs (4 row parts x 3 heights, 106-107 episodes each instead of 35-87), 60 of them nothing-ripe.
   Three scenes are listed per wanted episode; at the teacher's keep rates of v5's recording that gives about 536
   of the 540 cut episodes, and `v6_seed_plan.py --topup` (its header has the command) plans the missing ones as
-  part 24 from scenes not yet listed.
+  part 24 from scenes not yet listed. (The run: the lists gave 535, part 24 the other 5; the teacher kept 600 of
+  the 849 scenes it built.)
   Each scene starts up to 3 deg off the start pose, drawn again until the arm is clear (`--start-jitter-deg 3`).
 - Pictures are stored so that a frame depends on its own picture only (`picture_store.py`), and every dataset
   carries a gate file that `merge_parts.py` checks. At the chosen quality (qp 23, K7 2026-11-27) the whole dataset
-  is about 52 GB of video (measured on the trial's parts; 104 GB while the parts and the merged copy both exist).
+  is 51.3 GB of video (103 GB while the parts and the merged copy both existed).
 - **Is a part right?** `scripts/v6_check.py`: both worker scripts exit 0 whatever the part did, and a short part
   still finalizes. It checks the cameras and the storage setting, reads the gate's frames back, compares a re-made
   part's joint readings and commands with v5's bit for bit and a recorded part's episodes per zone with its plan,
@@ -277,17 +319,34 @@ sim/scripts/remake_parts.sh ${V6}_old 0 1 1
 GEN_ARGS="$G" SEEDS_DIR=sim/seed_plan_v6 sim/scripts/record_parts.sh ${V6}_new 10100000 0 1 1
 python sim/merge_parts.py ${V6}_trial ${V6}_old ${V6}_new          # merges + runs the gate
 (cd sim && python scripts/v6_check.py parts ${V6}_old ${V6}_new && python scripts/v6_check.py merged ${V6}_trial ${V6}_old ${V6}_new)
-# the rest (K7's go 2026-11-27: IN FLIGHT since 09:52, the same six workers as six jobs of scripts/sim_queue.sh,
-# three at a time; notes section 28). Three workers of one kind, then the other kind (a worker peaks at 3.3-3.6 GB;
-# both kinds at once would break the memory rule). About 2.5 h for the re-make and 4.5 h for the recording.
+# the rest (these HAVE run, K7's go 2026-11-27, 09:52-21:51: the same six workers as six jobs of
+# scripts/sim_queue.sh, three at a time; notes section 28). Three workers of one kind, then the other kind (a part
+# peaks at 2.8-3.9 GB; both kinds at once would break the memory rule). 2 h 23 min for the re-make, 9 h 19 min for
+# the recording (a part took 23-111 min). ⚠️ Each worker has a fixed list of parts, so the last 4.5 hours ran on
+# two workers, then one.
 for w in 0 1 2; do nohup sim/scripts/remake_parts.sh ${V6}_old $w 3 32 & done
 for w in 0 1 2; do GEN_ARGS="$G" SEEDS_DIR=sim/seed_plan_v6 nohup sim/scripts/record_parts.sh ${V6}_new 10100000 $w 3 24 & done
 (cd sim && python scripts/v6_check.py parts ${V6}_old ${V6}_new)   # every part; a short recorded part shows here
-# parts that ended short of 25: plan the missing episodes as part 24 (v6_seed_plan.py --topup), record it
+# parts that ended short of 25 (five did, by one episode each): plan the missing episodes as part 24, record it
+(cd sim && python scripts/v6_seed_plan.py --census seed_plan_v6/census.jsonl --plan seed_plan_v6/plan.json \
+    --used "seed_plan_v6/p*.jsonl" --topup ~/.cache/blush_sim/truss/blush_sim_teacher_v6_new_p*.jsonl \
+    --first-part 24 --oversupply 6 --out seed_plan_v6)
 GEN_ARGS="$G" SEEDS_DIR=sim/seed_plan_v6 sim/scripts/record_parts.sh ${V6}_new 10100000 24 1 25
-python sim/merge_parts.py $V6 ${V6}_old ${V6}_new
+python sim/merge_parts.py $V6 ${V6}_old ${V6}_new                  # 3 min; run it under a memory cap (it fills 7 GB)
 (cd sim && python scripts/v6_check.py merged $V6 ${V6}_old ${V6}_new \
     && python scripts/v6_check.py videos $V6 ${V6}_old ${V6}_new --out ../outputs/videos/review_blush_sim_teacher_v6)
+# K7's go of 2026-11-28 (these HAVE run): episode 953 out of its part, the old merge deleted (the disk holds one),
+# the merge again, the checks, the episode table, the Hub. ⚠️ The Hub upload needs IPv4 on this Wi-Fi (its IPv6
+# route to huggingface.co is dead; the job then hangs without a word): that is what the systemd-run flag is for.
+(cd sim && python scripts/v6_drop_episode.py ${V6}_new_p06 --seed 10100475 \
+    --why "the carried truss knocks the camera post (was episode 953 of the merge); K7 2026-11-28" \
+    && python scripts/v6_check.py parts ${V6}_new_p06)
+python sim/merge_parts.py $V6 ${V6}_old ${V6}_new
+(cd sim && python scripts/v6_check.py merged $V6 ${V6}_old ${V6}_new && python scripts/v6_check.py table $V6 ${V6}_old ${V6}_new)
+# ⚠️ The first try (6G cap, no xet limits) was OOM-killed after 45 min; hub_datasets.py now caps hf_xet itself.
+systemd-run --user -u blush-upload-v6 -p RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK" -p MemoryMax=7G \
+    -p MemorySwapMax=0 systemd-inhibit --what=idle:sleep bash -c "cd $PWD && python -u \
+    harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6 > outputs/v6/upload_v6_resume.log 2>&1"   # ALL VERIFIED
 ```
 
 Training: `sim/colab_train_act_v6.ipynb` (batch 64, learning rate 3e-5 constant, dropout 0; its cell 4 runs the

@@ -171,7 +171,8 @@ class SO101Mujoco(Robot):
         lay = self.config.layout_rig
         self.m, self.d, self.info = ts.build(seed, hold=hold, mounts=RIG_FIXED[lay or self.config.rig],
                                              show_mounts=RIG_FIXED[self.config.rig] if lay else None,
-                                             jaw=self.config.jaw)
+                                             jaw=self.config.layout_jaw or self.config.jaw,
+                                             show_jaw=self.config.jaw if self.config.layout_jaw else None)
         self.info["dr"] = randomize.apply(self.m, seed, self.info["fruit"]) if self.config.domain_rand else None
         self.qidx, self.uidx = scene.arm_ids(self.m)
         if self.config.start_jitter_deg > 0:      # own stream: the scene's other draws stay as they were

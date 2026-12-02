@@ -1,0 +1,25 @@
+{"note": "K7 2026-11-29 v7 trial; census seeds of seed_plan_v6/census.jsonl never listed in seed_plan_v6/p*.jsonl, outside heldout*.jsonl, cells taking turns"}
+{"seed": 10100410, "cell": "x0z0", "hold": false}
+{"seed": 10101058, "cell": "x0z1", "hold": false}
+{"seed": 10100439, "cell": "x0z2", "hold": false}
+{"seed": 10102239, "cell": "x1z0", "hold": false}
+{"seed": 10103342, "cell": "x1z1", "hold": false}
+{"seed": 10101457, "cell": "x1z2", "hold": false}
+{"seed": 10101874, "cell": "x2z0", "hold": false}
+{"seed": 10103361, "cell": "x2z1", "hold": false}
+{"seed": 10104482, "cell": "x2z2", "hold": false}
+{"seed": 10103447, "cell": "x3z0", "hold": false}
+{"seed": 10101288, "cell": "x3z1", "hold": false}
+{"seed": 10102337, "cell": "x3z2", "hold": false}
+{"seed": 10100433, "cell": "x0z0", "hold": false}
+{"seed": 10101076, "cell": "x0z1", "hold": false}
+{"seed": 10100448, "cell": "x0z2", "hold": false}
+{"seed": 10102277, "cell": "x1z0", "hold": false}
+{"seed": 10103345, "cell": "x1z1", "hold": false}
+{"seed": 10101485, "cell": "x1z2", "hold": false}
+{"seed": 10101897, "cell": "x2z0", "hold": false}
+{"seed": 10103367, "cell": "x2z1", "hold": false}
+{"seed": 10104495, "cell": "x2z2", "hold": false}
+{"seed": 10103464, "cell": "x3z0", "hold": false}
+{"seed": 10101302, "cell": "x3z1", "hold": false}
+{"seed": 10102346, "cell": "x3z2", "hold": false}

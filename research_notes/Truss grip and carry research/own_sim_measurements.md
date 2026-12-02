@@ -860,7 +860,7 @@ open; 5 is in the trial's recorded part because it is in the documented command.
 Owner, 2026-11-27 midday, shown 7 to 10 as "four smaller things": "finish the four smaller things also". What
 was done for each: section 29. 4 to 6 stay as they are in the run (old start, 3 deg start change, the cue's form).
 
-## 28. The trial: one re-made part, one recorded part, one merge (2026-11-27 morning, after the owner's go)
+## 28. The trial (one re-made part, one recorded part, one merge), then the full run (2026-11-27, after the owner's go)
 
 The go was for the trial only (section 27, decisions). Names: parts `krish5831/blush_sim_teacher_v6_old_p00` and
 `..._new_p00`, merge `krish5831/blush_sim_teacher_v6_trial`, all local (`~/.cache/huggingface/lerobot`); nothing
@@ -943,23 +943,73 @@ start change of up to 3 deg (`--start-jitter-deg 3`) are then in the dataset. Ch
 part folders and redoing them (46 minutes). The `_trial` merge is a throwaway and does not get in the way of the
 real merge (`krish5831/blush_sim_teacher_v6`).
 
-**The full run, IN FLIGHT since 2026-11-27 09:52** (owner, after the trial's report: "go" and "lets do 52gb" = the
-rest at qp 23, the start change kept, the trial's two parts as part 0). It runs as the queue unit
-`blush-queue-v6run` (`MAXJ=3 sim/scripts/sim_queue.sh v6run outputs/v6/jobs_v6run.txt`, log
-`outputs/v6/queue_v6run.log`), a unit of its own, so it does not need the session that started it. Three workers
-at a time: first the three re-make workers (units `blush-v6-v6run_r0`, `_r1`, `_r2`: parts 1-31), then, as each
-ends, a recording worker (`_n0`, `_n1`, `_n2`: parts 1-23). Worker logs:
-`outputs/remake_blush_sim_teacher_v6_old/workers.log`, `outputs/record_blush_sim_teacher_v6_new/workers.log`.
-- ⚠️ Every part runs in a scope of its own, outside its worker's unit (tested): stopping a worker unit ends the
-  script, the part in flight carries on and finalizes. That is the clean way down to two workers. A real stop is
-  the queue first, then the workers, then the part processes.
-- ⚠️ Before a worker is started again, no part process of its kind may be alive: the new worker deletes a part
-  folder without a parquet footer, and a part still being written has none.
-- ⚠️ No edits to `remake_parts.sh`, `record_parts.sh`, `sim_queue.sh` or the job file until every worker has ended.
-- After the queue: `v6_check.py parts` (a short recorded part is input for the top-up, any other failed check a
-  redo), the top-up part 24, the merge into `krish5831/blush_sim_teacher_v6` under the memory cap,
-  `v6_check.py merged` (the gate should read 8,394 frames for 1,399 episodes) and `videos`, the report.
-- Not covered by the go: any upload, any training, deleting the parts or the trial merge.
+**The full run: done 2026-11-27, 09:52-21:51** (owner, after the trial's report: "go" and "lets do 52gb" = the
+rest at qp 23, the start change kept, the trial's two parts as part 0). The dataset is
+`krish5831/blush_sim_teacher_v6`, on this laptop only (`~/.cache/huggingface/lerobot/krish5831/blush_sim_teacher_v6`):
+nothing went to the Hub.
+
+| | Re-made (v5's episodes, new cameras) | Recorded (new) | Merged |
+|---|---|---|---|
+| Episodes | 799 (64 nothing-ripe) | 600 (60 nothing-ripe) | 1,399 |
+| Frames | 383,289 | 282,025 | 665,314 |
+| Video on disk | 29.61 GB | 21.75 GB | 51.36 GB |
+| Parts | 32 | 25 (24 and the top-up) | 57 |
+| Ran | 09:52-12:15 | 12:04-21:23, top-up 21:27-21:45 | 21:47-21:50 |
+| One part by the clock | 11-15 min | 23-111 min, median 44 | 2 min 54 s |
+| Peak memory of one part (journal) | 2.8-3.4 GB | 3.3-3.9 GB | 7 GB = the cap |
+
+It ran as the queue unit `blush-queue-v6run` (`MAXJ=3 sim/scripts/sim_queue.sh v6run outputs/v6/jobs_v6run.txt`), three
+workers at a time: the three re-make workers, then, as each ended, a recording worker. At the five looks during the
+recording, 15 to 17 GB of memory were available with three workers running (the rule asks 8). The journal gives the
+merge a peak of 7 GB, which is its cap; it ended with exit 0. Probably the files it copies count as its memory until
+the cap makes the kernel drop them (a guess, not measured; the trial's merge of two parts peaked at 2.6 GB).
+
+**Checked** (`scripts/v6_check.py parts` on all 57 parts, `merged` on the merge; `outputs/v6/check_parts_final.log`,
+`check_merged.log`; every line "ok"):
+- Every part and the merge: cameras `high`, `low`, `claw`; H.264, every frame a key frame, qp 23; the gate file is
+  there and every fingerprinted frame reads back the same (8,394 of 8,394 on the merge = 1,399 episodes x 2 frames
+  x 3 cameras).
+- Re-made: the joint readings and commands of all 383,289 frames equal v5's bit for bit; no cut episode has an
+  all-zero box in its cue numbers. Part 14 has 24 episodes (v5 episode 353 does not rebuild), the other 31 have 25.
+- Recorded: 849 scenes built, 600 kept (71 %). Refused 249: no plan 144, every dry run failed 62, the noisy run of
+  the chosen plan failed 35, the scene's cell was already full 8. The two refusals only a recording pass can make
+  ("recording differs from the dry run", "recording picked another truss"): 0 in all 25 parts. Noisy: 244 of the 540
+  cut episodes. Start pose: the first draw was clear in 502 of the 849 scenes; 10 scenes fell back to the exact
+  pose. The cue numbers in the dataset equal the log's in every part.
+- Five parts ended one episode short (06, 11, 13, 14, 16: a cell's listed scenes ran out before its quota).
+  `v6_seed_plan.py --topup` planned exactly those five (cells x1z1, x2z1, x1z2, x2z2, x3z2; 30 scenes not listed
+  before: `sim/seed_plan_v6/p24.jsonl`), and part 24 kept 5 of the 9 scenes it built, in 18 minutes. With it, every
+  cell holds exactly the number of new episodes the plan asked for, and 60 are nothing-ripe. (The plan had
+  expected 536 of the 540 cut episodes from its lists; they gave 535.)
+- Where the cut point hangs, old + new together (4 parts along the row x 3 heights): 106 or 107 episodes in each
+  of the 12 cells, against 35 to 87 in v5 alone. That is by the plan's count, which has 734 of v5's cut points; the
+  re-made set has 735 cut episodes (799 less 64 nothing-ripe), so one cell holds one more than counted (which one
+  was not looked up). The new 540 cut episodes: 20, 50, 39, 61 (low), 46, 58, 55, 38 (middle), 24, 36, 71, 42
+  (high), each row from the arm's left to its right.
+- Merge: 1,399 episodes and 665,314 frames, the parts' sums; every part's joint readings, commands and cue numbers
+  stand at their place in the merge bit for bit.
+- Five review videos (`v6_check.py videos`, `outputs/videos/review_blush_sim_teacher_v6/`, one look only: a re-made
+  cut, a short and the longest new clean cut, a new noisy cut, a new nothing-ripe scene). Four frames of each
+  looked at: the box and the cross are on `high` and `low`, the claw camera shows the stalk between the jaws, the
+  cut truss ends in the crate, the nothing-ripe scene has no box and the arm stays home. In the noisy clip (seed
+  10102775) three red fruit stay in the box after the cut: they are the neighbour s3t0, an "almost ready" truss
+  (3 ripe, 2 turning, 1 green) that the harvest rule leaves; the target s2t1 (6 ripe) is the one in the crate.
+
+**Time: the estimate was too low.** 7 to 8 hours were estimated; it took 12 (09:52-21:51).
+- The re-make went as estimated (2 h 23 min). The recording took 20.0 hours of worker time against 13.2
+  estimated from the trial's one part: a part took 23 to 111 minutes, with how many of its scenes the teacher
+  refuses and how long the refused ones' dry runs last (part 19 built 33 scenes in 23 minutes, part 20 built 42 in
+  111).
+- ⚠️ The three workers each had a fixed list (every third part). One was done at 16:45, the second at 18:14, the
+  third at 21:23: the last four and a half hours ran on two workers, then one. A helper could not take over a
+  waiting part safely, because a worker deletes a part folder that has no parquet footer yet. A next recording
+  should let a free worker take the next part nobody has started (not changed in `record_parts.sh` now).
+
+**Left as it is, the owner's call:** nothing is uploaded and nothing trained. On disk: the merged dataset (51.4 GB),
+its 57 parts (51.4 GB again), the trial merge (1.8 GB) and the two review-video folders; 34 GB are free. The
+second copy of the simulator states was brought up to date after the run (3,169 files, 3.6 GB, every file's
+SHA-256 the original's). Deleting the parts, the trial merge or the review videos needs the owner's word, as does
+the upload (`sim/colab_train_act_v6.ipynb` reads the dataset from the Hub).
 
 
 ## 29. The four smaller decisions, done (owner, 2026-11-27 midday: "finish the four smaller things also")
@@ -984,8 +1034,8 @@ with `rsync -a` from `~/.cache/blush_sim/states`; every file's SHA-256 equals th
 the folder: `cd ~/datasets/blush_sim_states && sha256sum -c --quiet MANIFEST.sha256`).
 - ⚠️ Same disk: it covers a wiped cache folder, not a dead drive. Nothing was uploaded; a copy off the laptop needs
   the owner's word.
-- ⚠️ It holds the states up to the trial's recorded part. The run's 23 further recorded parts write new state
-  folders, so the copy is brought up to date after the queue has ended.
+- Brought up to date after the run (2026-11-27 21:53, the same `rsync -a`): 3,169 files, 3.6 GB, with the states
+  of all 600 new episodes; the manifest is made from the original and every file of the copy checks against it.
 
 **9. `CLAUDE.md`**: one line under the codec rule: `libsvtav1` is for the real arm's recordings; simulator datasets
 since v6 store H.264 through `sim/picture_store.py`.
@@ -1013,5 +1063,549 @@ since v6 store H.264 through `sim/picture_store.py`.
   scene and re-make the pictures from the saved states.
 - Sway of the cameras: a beam-formula estimate, not a measurement: about 22 Hz for the M12 rod on this boom, 25 Hz
   for M16 (the boom's twist sets the limit, so a thicker rod hardly helps).
+- ⚠️ Weak point: only 75 mm of the boom lies under the deck, because the cleat under the arm is in the way. Its three
+  screws sit close together and a knock on the rod levers on them. Notching the boom over the cleat gives more hold.
+- **⚠️ Noticed on the way: the crates.** No crate is drawn on the cart. The dataset's crate (world `crate23`) lies
+  133 to 363 mm to the arm's right, which on this cart is between the two arms. Placed like that, arm 1's crate is
+  at rig x 358-588, y 30-310 and arm 2's at x 312-542, y 90-370: they overlap by 185 mm along the cart, and each
+  reaches 51 mm past the deck's edge (deck y 81-319). Not solved here: it is a layout question for the rig.
 - ⚠️ Not done: the Onshape model and the cut plan (no CAD was changed), the camera clamps, a sweep of the recorded
   episodes against the boom (it is below the deck top, where the simulator has its table).
+- **⚠️ Run 2026-11-27 21:27-22:15, after the dataset run: the recorded motions do NOT stay clear of this rig's END
+  POSTS**, which stand 145 mm nearer the arm than the simulator's end frame. `whatif/camera_sweep_logs.py arm
+  --every 1` over the 800 old logged episodes (384,677 frames, 28 min) and, with the new `--sessions v6new`, over
+  the 600 new ones (282,625 frames, 20 min; that is the dataset's 282,025 plus one per episode). 16 upright lines
+  from the deck to 0.52 m: 2 for a control (the dataset's own camera post in both spellings), 9 on the row-B end
+  post's two faces that look at the arm (x 0.101-0.145, y 0.378-0.422), 5 on the row-A post (x 0.101-0.145,
+  y -0.022 to 0.022). The cart stands as drawn: centred, each arm 225 mm from its end frame.
+
+  | | old 800 | new 600 |
+  |---|---|---|
+  | control: nearest to the dataset's camera post | 4.4 cm (seed 10005040, frame 50), as in section 26 | 4.7 cm (seed 10100680, frame 416) |
+  | row B, nine lines together: a line through one of the arm's boxes | at least 50 episodes | at least 53 |
+  | row B: within 1 / 2 / 4 / 6 cm | 123 / 169 / 380 / 492 | 115 / 155 / 264 / 332 |
+  | row B, the corner line 0.145:0.378 alone: within 4 cm | 380 episodes, 8,259 frames | 264 episodes, 6,408 frames |
+  | row A: nearest | 7.9 cm (seed 10007066, frame 18) | 8.2 cm (seed 10100680, frame 530) |
+
+  - Where things are in simulator coordinates: the arm base at (0.37, 0.20), the row it faces at y 0.38-0.40, its
+    left is -x. The simulator's end frame is three 6 mm plates at x -0.006 to 0 (`ef0_post0..2`, y 0.4, 0 and -0.4
+    +/- 0.03, with collision), 370 mm left of the base; this rig's posts' inside faces are at x 0.145.
+  - Cause, from four of the nearest old episodes frame by frame (seeds 10012041, 10024034, 10019045, 10002053): the
+    start pose has the fixed finger's tip at (0.140, 0.196, 0.102): the hand points left, 230 mm from the base, and
+    is already 5 mm past the plane of the rig's end frame, in the opening between the two row posts (per
+    `pipe_rail_rig.fs` the end frame has only the posts between the floor tie and the string rails). The swing out
+    to the row and the swing home from the crate both pass the corner (0.145, 0.378): the tip goes through e.g.
+    (0.133, 0.337), (0.172, 0.398) on the way out and (0.151, 0.389), (0.154, 0.422) on the way home. The parts
+    nearest the line are the finray plates and the fixed pad, all box geoms.
+  - "At least": lines 11 mm apart, sampled every 10 mm of height, against plates a few mm thick; the -0.2 cm the
+    sweep prints is half a plate's thickness (`box_dist` is negative inside a box), not a depth into the post.
+  - So the longer house is needed for the motions, not only for the pictures: built as drawn the hand meets the row
+    post, and re-made pictures keep the same motions. Arm 2 is the half-turn image, so the same holds at the open
+    end. Written into the rig README ("Checked 2026-11-27"); the owner was told.
+  - Over all 1,400 episodes (`whatif/end_post_sketch.py`, which also draws
+    `hardware/greenhouse/pipe_rail_rig/renders/end_post_check.png`): the fixed finger's tip at the first frame is at
+    x 0.133-0.146, y 0.183-0.209, z 0.081-0.133 (the start pose with its 3 degree change); it is past the frame's
+    inside face at some frame in every episode, the 124 nothing-ripe ones included, and reaches x 0.066 at most
+    (79 mm past the face, at y 0.248, z 0.262: through the opening). When, from six of the nearest episodes (old
+    10012041, 10024034, 10019045, 10002053; new 10102678, 10100955; one-off, the corner line, every frame): within
+    4 cm in frames 17-70 (the swing out) and 349-406 (the swing home), in 10012041 also 106-121 (at the cut: its
+    target hangs on the leftmost stem). The finray box geoms are 1.2 to 4 mm thick.
+  - **The plants and the cut truss** (`plants --n 0 --every 3`, 16 lines, old in two halves 21:27-22:25, new with
+    `--sessions v6new` 22:06-22:43; no scene skipped). Control: 1.7 cm for the old (seed 10023057, frame 207), as in
+    section 26. Row B, nine lines together: within 4 cm in 207 of 735 old and 158 of 540 new cut episodes, within
+    2 cm in 67 / 58, a ball on a line in 34 / 37, nearest -1.3 / -1.4 cm (a fruit's ball has a 10-15 mm radius).
+    Row A: within 4 cm in 8 / 11, on a line in 4 / 2.
+  - ⚠️ What that is: NOT mostly trusses hanging there. One-off lookup of the nearest part at the named frame in
+    eight episodes (row B: 10022070, 10004032, 10102048; row A: 10102852, 10021000, 10000046; the dataset's camera
+    post: 10100475, 10100422): each time a fruit of the TARGET truss, which at the first frame was 19 to 41 cm from
+    that line.
+    Frame by frame in 10100475, 10102852, 10021000: after the cut the hand does not go right. It pulls the truss to
+    the arm's left (tip to x 0.08, 29 cm left of the base, z 0.28-0.30), then lifts to z 0.45-0.49 and passes over
+    the arm's own base to the crate. The truss dangles below and outward on the way (a fruit at x 0.02-0.07).
+  - The string rails of the rig (underside 0.52 m above the arm base, along both row lines): one-off look over all
+    1,400 episodes with the arm's parts as bounding boxes: the highest top under the row-B rail is z 0.478 (seed
+    10023024, frame 447), under the row-A rail 0.451: at least 42 and 69 mm of air. The highest anywhere is 0.527,
+    over the arm's own base (seed 10100172), where the rig has nothing.
+  - **How much of that is a truss hanging there before anything moves:** `plants --n 0 --every 100000` (the first
+    frame only, the same 16 lines; old 22:27-23:05, new 23:05-23:29). Within 4 cm of a row-B line at the first
+    frame in 94 old / 65 new episodes (nearest 2.3 / 2.5 cm, no ball on a line); none at row A (nearest 12.0 /
+    13.3 cm) and none at the dataset's camera post (8.9 / 8.2 cm). So a part gets within 4 cm only during the
+    episode in 113 old / 93 new, and every ball on a line (34 / 37) comes from motion.
+  - The old `plants` runs measure 735 scenes, not 736: seed 10014003 (v5 episode 353) does not rebuild as recorded
+    and is skipped, the same episode v6 lacks (section 26). In the arm sweep it is 4.2 cm from the corner line, so
+    the arm's 50 / 123 / 169 / 380 also hold for v6's 799 re-made episodes (492 within 6 cm becomes 491).
+  - **The longer house** (way 2, inside face of the row post 375 mm from the arm): `arm --every 1
+    --cams=g_0.02_0.30_0.42,-0.005:0.378:0.52,...` with nine lines at x -0.005 to -0.049, y 0.378-0.422 (old
+    22:42-23:02, new 23:02-23:16). Nearest 10.0 cm old (seed 10005040, frame 59) and 9.4 cm new (seed 10100680,
+    frame 407); no episode within 6 cm of any line; the control gives 4.4 / 4.7 cm again. That post's inside face
+    lies 5 mm behind the front of the simulator's end-frame plate `ef0_post0` (`scene.greenhouse_xml`: x -0.006 to
+    0, y 0.37-0.43, to z 0.59, a solid in every recording), which is 60 mm wide against the post's 44.
+  - **The longer house, the rest** (queue `endpostw2p`, 2026-11-27 23:36 to 2026-11-28 00:27, job file
+    `outputs/v6/jobs_endpostw2p.txt`): `plants --n 0 --every 3` on those nine row-B lines plus five on that
+    house's row-A post (x -0.005 to -0.049, y -0.022 to 0.022), and `arm --every 1` on the five row-A lines.
+    Controls as before: plants 10 episodes / 1.7 cm old and 15 / -0.9 cm new, arm 4.4 / 4.7 cm; seed 10014003
+    skipped again. Arm to the row-A post: 16.8 cm old (seed 10003042, frame 21), 16.7 cm new (seed 10101695,
+    frame 32). Plants at the sampled frames: row B 7.6 cm old / 5.4 cm new, row A 4.8 / 7.3 cm; no episode within
+    4 cm of any line.
+  - ⚠️ `--every 3` does not see the nearest frame: a carried truss moves up to 3.9 cm in a frame (seed 10100475,
+    1.16 m/s). So the 36 episodes that came within 10 cm of a longer-house line at the sampled frames (19 old, 17
+    new) were run again at every frame (one-off driver around `plants`, log
+    `outputs/v6/endpost/w2_every_frame.log`): row B 7.3 cm old (seed 10019023, frame 281) / 4.6 cm new (seed
+    10100475, frame 311: the swing that ends on the camera post), row A 4.8 cm old (seed 10021002, frame 296) /
+    7.2 cm new (seed 10101033, frame 340). None within 4 cm. The largest change against a sampled value is
+    1.0 cm. On both posts the lines along the side face (x -0.016 to -0.049) come out farther than the corner
+    line, so no part went round behind the plate. The other 1,239 cut episodes are beyond 10 cm at the sampled
+    frames.
+  - ⚠️ For the same reason the as-drawn `plants` counts above (207 / 158 within 4 cm, 34 / 37 on a line) are
+    floors: they are from every third frame.
+- **⚠️ New, from the control line of the same runs: in the NEW episodes the cut truss comes nearer the dataset's own
+  camera post than in the old ones.** Section 26 checked the 800 old episodes only. Arm: never nearer than 4.7 cm.
+  Plants: within 4 cm of the line under the lenses in 15 of the 540 new cut episodes (old: 10 of 735), within 2 cm
+  in 4, and in one a fruit's ball lies on that line (seed 10100475, frame 315: fruit s2t1_t4 at (0.025, 0.299,
+  0.122), carried by the left).
+  - `camera_sweep_logs.py touch --sessions v6new --from new_arm_eps.json new_plants_eps_0.json
+    new_plants_eps_1.json --cams g_0.02_0.30_0.42` (23:00-23:06): the 36 new episodes within 6 cm of that line,
+    replayed in the recorder's own model. 35 touch nothing. **One does: seed 10100475**: the fruit s2t1_t4 and
+    s2t1_t5 are in contact with the high camera's post in 4 frames (313, 314, 315, 317), 6.0 mm deep at most.
+  - ⚠️ **Corrected 2026-11-27 23:47: that is a real knock, not a pass through something that was not there.** This
+    bullet (and both READMEs) first said the post was drawn in the new episodes but was not a solid when they
+    were recorded. Wrong. With `--rig trio --layout-rig base` the scene is DECIDED with the old bracket (which
+    plants, which truss is ripe); then `truss_scene._build_once` composes the model again with rig trio's
+    brackets, as ordinary solids, and without the old one. Checked on that seed's model built as the recorder
+    builds it (`ts.build(seed, mounts=RIG_FIXED["base"], show_mounts=RIG_FIXED["trio"], jaw="v5")`, the call in
+    `so101_mujoco._build`): `high_cam_post`, `low_cam_post` and both housings have contype 1 and conaffinity 1,
+    and no `base_cam_*` geom is in it. The logged motion says the same: the two fruit come at the post at
+    1.1 m/s (frames 310-311), are down to 0.1-0.3 m/s at its surface in frame 313 (6.0 mm into it in that one
+    frame, which is what a contact with solref 0.02 gives at that speed), stay against it to frame 317 and slip
+    past. The cut was at frame 181; this is the carry, 4.4 s later. (One-off script, not in the repo.)
+  - So: the 799 re-made episodes were recorded with the old bracket and have the new ones drawn afterwards
+    (nothing touches the new ones in the 32 nearest, and 3 graze the old one that is no longer drawn: section
+    26). The 600 new ones were recorded with the new ones, solid, and without the old one.
+  - That is part `v6_new_p06` episode 4 = **episode 953 of the merged dataset** (found by its joint readings, equal
+    bit for bit; 505 frames). Its pictures around frames 300-331, looked at once: the truss swings past the low
+    camera at close range and leaves its view, and the claw camera sees the post beside the truss.
+  - One rough carry in 1,399 episodes, and its pictures and physics agree. Left in the dataset; taking it out is
+    the owner's call. Written into `sim/README.md` ("Dataset v6", state) and the rig README's camera-post section.
+
+## 30. The owner's go of 2026-11-28: episode 953 out, the Hub, the states on Drive, the longer house, the training
+
+The owner, 2026-11-28 ~17:30: "yea go ahead with the loger house. upload the dataset to the hub and get rid of the
+local version. start training with batch 64 and learning rate 3e-5 using the a100 gpu on my google colab and then go
+until 50k steps no need to do 70k steps until i ask you to. delete the 57 part folders, trial merge, review videos.
+make a copy of the saved simulator states somewhere on my google drive. i want that episode out."
+
+**Episode 953 out.** `sim/scripts/v6_drop_episode.py` (new) takes one episode out of a finalized part without
+re-compressing a picture: lerobot's `dataset_tools.delete_episodes` with only its video function swapped for a copy
+of the stored packets (every frame of these videos is a key frame by itself, checked on every packet). Part
+`v6_new_p06`: 24 -> 23 episodes, 11,167 -> 10,662 frames. Checked: every kept frame of all three cameras decodes to
+the same pixels as before (sha1 of the decoder's planes), the numbers are the same bit for bit, lerobot's reader
+hands out the same first, middle and last frame of every episode, the part's gate passes (138 of 138). A new attempt
+log stands beside the old one. `v6_check.py parts` passes (23 of 25 kept: x2z1 one short, the dropped scene's zone).
+The parts merged again: **1,398 episodes, 664,809 frames, gate 8,388 of 8,388**, `v6_check.py merged` passes, and
+`v6_check.py table` wrote `sim/seed_plan_v6/episodes.jsonl` (every episode: scene, part, zone, frames).
+- ⚠️ Every episode behind 953 moved up by one. Episode numbers in sections 26-29 count the 1,399-episode merge.
+- The first merge was deleted before the second (the disk held one); the parts were the source until the Hub copy
+  was checked. The episode is not replaced: that is a new recording, which needs the owner's go.
+
+**The Hub.** `harvest/scripts/hub_datasets.py upload blush_sim_teacher_v6`, private, tag v3.0, card; then every one of
+the 308 local files compared with the Hub's by size and sha256: ALL VERIFIED (19:09). 51.37 GB on the Hub.
+- ⚠️ This Wi-Fi's IPv6 route to huggingface.co is dead (curl -6 times out; -4 answers in 0.4 s): the first launch sat
+  in SYN-SENT without a word. Unsandboxed Hub jobs now run with `RestrictAddressFamilies="AF_INET AF_UNIX AF_NETLINK"`
+  (`colab_tests.sh` sets it for its puller and testers).
+- ⚠️ The upload was OOM-killed at its 6 GB cap after 45 min (146 of 256 files, nothing committed): hf_xet's
+  adaptive upload concurrency kept growing (5.4 GB of real memory within 90 s of a restart even with 4 workers).
+  With `HF_XET_CLIENT_AC_MAX_UPLOAD_CONCURRENCY=8` and `HF_XET_MAX_CONCURRENT_FILE_INGESTION=4` (names read from the
+  hf_xet 1.6.0 library's strings) it held at ~1.3-1.6 GB and ran at the uplink's 15-18 MB/s; the restart re-sent
+  what the killed run had not registered. Both caps are now set inside the script.
+- Then deleted (each target listed and counted first, 62 folders): the local dataset, its 32 + 25 parts, the part
+  as recorded, the trial merge, the two review-video folders. 98 GB freed (29 -> 127 GB free). Kept: the attempt
+  logs and the state logs (`~/.cache/blush_sim/`), the second copy of the states.
+- The laptop's tests read only the dataset's `meta/`: `LeRobotDatasetMetadata` fetched it from the Hub into an
+  empty home (3.1 MB: features, stats, `picture_gate.jsonl`; revision v3.0; 1,398 / 664,809), so
+  `eval_truss.py` works with no local copy (its default `--start-frame live` reads no recorded video).
+
+**The states on Drive.** One tar of the second copy (3,271 entries, 3,835,074,560 bytes, sha256
+6f7608514ccabf945aeb6420c3544326308ed7dc9e02576d09117e10d9efb8e6) went to a temporary private Hub repo (Chrome's file
+upload takes at most 10 MB) and `sim/colab_states_to_drive.ipynb` (new, on a CPU machine) copied it to the owner's
+`MyDrive/blush_sim_states/`: the download's sha256 matched, the copy read back through the Drive mount matched, the
+mount flushed (19:09). The owner granted the notebook HF_TOKEN access (asked in chat) and clicked Allow for Drive.
+Then the relay repo and the laptop's tar were deleted.
+
+**The longer house.** `pipe_rail_rig.fs` v4: inside length 1200 (was 900), so each end frame stands 375 mm from its
+arm (the simulator: 370). The Onshape document got a version first ("rig v3 - house 900 (before the longer house)"),
+then the new FeatureScript and "Inside length" 1200 on the feature; the cut list read back from the model equals the
+one computed on paper, mark for mark. Rails 1288 mm (two per batten now), a fifth sleeper, five battens, conduit
+1480 mm. `cart_camera_post.py`: the camera post now stands 7 mm inside the end frame (the simulator's: 2 mm), the
+frame is in neither picture (v3: 25 % / 24 %), every clearance holds; set back to 900 it prints v3's numbers again.
+Found on the way: v3's shopping list was 16 screws short for the printed wheel brackets (8 plates x 2); option A now
+has a second pack. Total about EUR 127 with printed wheels (EUR 103 with the Voordeelpas, until 30-11-2026).
+
+**The training.** `sim/colab_train_act_v6.ipynb`, run `act_teacher_v6b64` -> `krish5831/blush_sim_act_v6b64`.
+- The A100 was out of capacity at first: three tries gave a T4, an L4, an L4 (each released at once, ~0.03 units in
+  all); the owner chose to keep retrying; the fourth try (19:39) gave an A100-SXM4-40GB, 12 cores, 90 GB RAM,
+  **8.16 compute units per hour** (88.71 units = ~10.9 h).
+- Drive is now optional in the notebook (cells 5, 7, 9, 10 check for the mount), so an A100 that comes free while
+  nobody can click Allow does not sit waiting at cell 5.
+- Smoke (cell 6, 100 steps): loss 0.520, learning rate constant at 3e-5, **0.618 s per step on the GPU + 0.561 s
+  waiting for pictures -> 50k = 16.4 h**, a checkpoint every 98 min; gate b PASS (dropout 0, no dropout layer on).
+  As in v5b64, picture loading on the CPU (12 cores) sets the pace (lerobot's own log: step 1.12-1.20 s, 54-57
+  samples/s). Peak GPU memory 34.9 GB of 40 (nvidia-smi; torch's own count 32.2 GB) at batch 64 with three cameras:
+  more than the L4's 22.5 GB, so the L4 fallbacks could not have run this recipe.
+- The run (cell 7, fresh) started 20:03, Hub-only, the machine given back by cell 10 at 50k. At 8.16 units/h the
+  whole run costs ~135 units; 85.65 were left when it started = ~10.5 h, i.e. to about step 32k (~06:30 on
+  2026-11-29) unless more units are bought. The last checkpoint before that is 30k (~05:50).
+- ⚠️ lerobot-train fetched the whole dataset again in the smoke (310 files, 3.6 min, +48 GB of disk) although cell 4
+  had just downloaded it into the same HF_LEROBOT_HOME path (`root=None`, same commit for main and v3.0); the run's
+  own start then found it and fetched only meta. Not investigated: it costs ~4 min of A100 per notebook run.
+- ⚠️ My slip: cell 3 was run before cell 2 (to bring the token prompt up early), so the session was restarted after
+  cell 2's install; I re-ran cells 1 and 3 but not 2, and cell 6 stopped at `NameError: TRAIN` (Colab then dropped
+  the queued cells). Re-running cell 2 fixed it; about 3 A100 minutes lost.
+- Speed in the run itself (tqdm, 21:35): step 4,548 after 1 h 32 min = **1.22 s per step** (GPU 0.62 + pictures
+  0.60) -> 50k at about 13:00 on 2026-11-29; ~128 more units needed from 21:35, 73.4 left then = out at ~06:35
+  near step 31k, so the 30k checkpoint (~06:15) has only ~20 min of margin. 5k reached the Hub at ~21:45 and the
+  laptop at 21:46 (32 s).
+- **Resume path checked dry (21:50) against the Hub's 5k checkpoint**, with cell 7's exact resume arguments
+  (`--resume=true --config_path=krish5831/blush_sim_act_v6b64 --steps=50000 --output_dir=<new dir>`) on the laptop's
+  lerobot (same commit 5aa74557), through lerobot's own `parser.wrap` + `cfg.validate()` + `resume_before_prepare`;
+  no model, dataset or training. It took the newest checkpoint's config from the Hub (the repo has no root
+  train_config.json), downloaded `checkpoints/005000/` (weights 207 MB + optimizer state 413 MB) into the new dir
+  with `last` on it, read step 5000, passed the topology check, and kept every setting of the fresh run: batch 64,
+  learning rate 3e-5 (backbone too), dropout 0, weight decay 1e-4, save every 5k, steps 50k, Hub push on, private,
+  same repo, seed 1000, 12 workers, torchcodec, augmentation on, `mixed_precision` "no" as a string (the CLI
+  "no" -> False trap does not apply to the saved file). The device read "cpu" only because the sandbox hides the
+  laptop's GPU. Not covered: the optimizer state actually loading on the GPU (resume phase 2) and a changed STEPS.
+- **The tests** (laptop, `colab_tests.sh` with the v6 line above: policy only, 25 held-out scenes of
+  heldout_v5.jsonl + 5 holds, both guards on, ~19 min per checkpoint). "First grip held" = the first closing of
+  the jaw held the truss; "clean" = the neighbours moved 15 mm or less.
+
+  | Step | Success | First grip held | Clean | Cut | In crate | Closest to cut point (median) | Holds left alone | Commands clipped |
+  |---|---|---|---|---|---|---|---|---|
+  | 5k | 9/25 | 5/25 | 7/25 | 12/25 | 9/25 | 8.7 mm | 5/5 | 8427 |
+  | 10k | 8/25 | 9/25 | 6/25 | 18/25 | 8/25 | 13.6 mm | 5/5 | 7661 |
+  | 15k | 12/25 | 7/25 | 9/25 | 18/25 | 12/25 | 6.0 mm | 5/5 | 6437 |
+  | 20k | **14/25** | 14/25 | 9/25 | 21/25 | 15/25 | 5.9 mm | 5/5 | 7540 |
+  | 25k | 9/25 | 9/25 | 6/25 | 16/25 | 10/25 | 6.7 mm | 5/5 | 6604 |
+  | 30k | 5/25 | 3/25 | 4/25 | 20/25 | 6/25 | 7.3 mm | 5/5 | 8544 |
+
+  Cut minus in-crate (trusses cut but never in the crate) per step: 3, 10, 6, 6, 6, 14. So 25k lost successes by
+  cutting less (16 against 21), not by dropping more; only 30k clearly drops more after the cut (14 of its 20 cut
+  trusses never reached the crate, and only 3 were cut by the first closing and still held). That is how
+  act_teacher_v5b64 slid late in its run (2026-11-23, 100 held-out scenes: 44 at 45k, 32 at 70k, the loss in
+  holding and carrying after the cut), but here it is one low checkpoint, not yet a trend. ⚠️ The best (20k) and
+  the worst (30k) of six 25-scene tests, picked after the fact, always look further apart than chance suggests;
+  v5b64's 25-scene scores swung between 8 and 14 while its 100-scene scores stayed between 32 and 44. Only the
+  100-scene test of 15k-30k can say whether the policy really got worse after 20k.
+  ⚠️ The start guard took all 5 holds at every step, so the policy's own behaviour in a nothing-ripe scene was not
+  tested.
+- **The training log** (`act_teacher_v6b64_train_log.tsv` next to these notes, copied from the Colab tab, the only
+  copy left) **shows nothing special at 20k.** The loss kept falling smoothly (mean of the 10 lines up to each
+  step: 5k 0.135, 10k 0.099, 15k 0.079, 20k 0.067, 25k 0.060, 30k 0.055, 33k 0.051; gradient norm 10.4 -> 4.3).
+  The largest rise after 15k is one line at 20.2k, +0.004 over the 10 lines before it and back on the trend at the
+  next line. The speed held at 1.17-1.25 s per step all night (per 1k steps: pictures 0.55-0.62 s, GPU 0.62 s)
+  while the RAM gauge rose. So if 30k really is worse, it is not a training upset, and the training loss alone
+  cannot show when to stop.
+- **The run ended at 07:17 on 2026-11-29, between steps 33,000 and 33,100** (the last log line is step 33,000 at
+  06:16:57 UTC; the next was due about 2 min later; Colab's status bar: 7:17 AM), with no 35k checkpoint. The units reached 0 at about 06:33; Colab then showed "free of
+  charge ... runtimes will terminate soon", kept training for ~44 min, and closed the runtime with its generic
+  "Runtime disconnected ... inactivity or reaching its maximum duration" dialog (not the out-of-RAM one). The
+  ~3.0k steps after 30k (~1 h of A100) are lost. ⚠️ Colab's RAM gauge climbed all night (about 34 GB in the
+  evening, 78.1 of 83.5 at 06:38; read off the screen, not logged); whether that is a leak in the run or the file
+  cache was not found out. If it was a leak growing evenly (~4.9 GB/h), it would have hit the limit at about 07:45,
+  before 35k (~07:58).
+- Left behind: the Hub repo holds 5k-30k, and 30k is complete (weights, optimizer, RNG and step; listed 08:20), so
+  rerunning the notebook resumes from 30k. The laptop keeps the 5k-30k weights in `outputs/train/act_teacher_v6b64/`;
+  its two test units were stopped at 08:19. 30k -> 50k = 20k steps x 1.22 s = 6.8 h = ~55 units at 8.16/h; the
+  start (from connecting to training took 24 min on 2026-11-28, ~3 units) and the last push bring it to ~59.
+  ⚠️ 50k is the last checkpoint, so running short by even a little loses the whole 45k-50k stretch, as 30k-33k was
+  lost here: have ~65 or more before starting. Whether to buy them is the owner's call; nothing was restarted.
+- **The 100-scene test of 15k-30k (2026-11-29 11:51-13:19, owner: "run the 100 scene test for the checkpoints
+  from 15k onwards")** settles it: **the policy got worse after 20k; 20k is the best of the four tested** (5k and 10k were not).
+  Laptop, `EXTRA="--world crate23 --layout-rig base" KINDS=alone sim/scripts/test_all_checkpoints.sh
+  act_teacher_v6b64 020000 025000 030000 015000` (3 workers; policy only; heldout_v5.jsonl 100 scenes + 20 holds;
+  start guard + clip; the policy on the GPU, the overnight 25-scene tests had it on the CPU), ~30 s per scene,
+  50 min for the first three, 42 min for 15k alone; logs `outputs/eval/act_teacher_v6b64_0X0000_20261129_1*.jsonl`.
+
+  | Step | Success | First closing + held | Clean | Cut | In crate | Cut, never in crate | Closest (median) | Holds left alone | Commands clipped |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 15k | 39/100 | 42 | 32 | 64 | 41 | 23 | 7.4 mm | 20/20 (all by the start guard) | 25540 |
+  | 20k | **49/100** | 53 | 38 | 75 | 55 | 20 | 7.2 mm | 20/20 (all by the start guard) | 41989 |
+  | 25k | 36/100 | 42 | 32 | 71 | 37 | 34 | 6.2 mm | 20/20 (all by the start guard) | 31544 |
+  | 30k | 26/100 | 28 | 24 | 72 | 26 | 46 | 6.1 mm | 20/20 (all by the start guard) | 34574 |
+
+  - After 20k the cutting holds (71-75 cut) but the truss is lost after the cut: cut and never in the crate 20 ->
+    34 -> 46, first closing + held 53 -> 42 -> 28; as a share of the cut trusses, lost 36 % (15k, 23/64), 27 % (20k,
+    20/75), 48 % (25k, 34/71), 64 % (30k, 46/72). The same late slide as act_teacher_v5b64 (holding and carrying
+    after the cut), here from 25k on (on success alone 25k is level with 15k, 36 against 39). The loss kept falling all the while (the training-log bullet above), and
+    the learning rate was constant (3e-5, ACT's preset, no decay: colab_train_act_v6.ipynb cell 3), so steps
+    30k-50k would run under the same conditions that produced the slide.
+  - Not a pick-after-the-fact effect: the first 25 scenes are the 25-scene test's (same seeds 9970000...); on the
+    other 75, which played no part in naming 20k the best, the successes are 30, 38, 27, 22.
+  - Scene by scene (`python3 sim/scripts/compare_checkpoints.py act_teacher_v6b64 015000 020000 025000 030000`;
+    same 100 scenes; only A / only B; exact sign test on the scenes only one solved): 20k vs 30k
+    35 / 12 (p = 0.001); 20k vs 25k 33 / 20 (p = 0.10); 25k vs 30k 24 / 14 (p = 0.14); 15k vs 20k 17 / 27
+    (p = 0.17); 15k vs 30k 26 / 13 (p = 0.05). So 20k beats 30k clearly; that 20k beats 15k is likely, not shown.
+  - Which scenes get solved changes a lot between checkpoints: of the 100 scenes, 23 were solved by none of the
+    four, 24 by one, 35 by two, 16 by three and 2 by all four. The policy's success in a given scene is fragile.
+  - The same checkpoint on the same 25 seeds, policy on the CPU (overnight) against the GPU (here), gave the same
+    outcome on 20-23 of 25 (successes CPU 12/14/9/5, GPU 9/11/9/4 for 15k/20k/25k/30k). ⚠️ The 13 flips lean one
+    way: 10 solved only on the CPU, 3 only on the GPU (40 against 33 in all), so this setup may score a little
+    lower than the overnight one (not shown: 13 flips is few). The four-way comparison is not touched by it: all
+    four ran here under the same conditions.
+  - This turns round the "one low checkpoint, not yet a trend" reading above: with 100 scenes it is a trend.
+  - ⚠️ Not like-for-like with act_teacher_v5b64's best (44/100 at 45k): that test ran before the guards were the
+    standard (only --clip-actions changes the held-out scenes; the start guard acts on the holds only).
+  - ⚠️ 20k was picked as the best of four on these same 100 scenes, so its 49 carries a little of the same
+    after-the-fact lift; a fresh set (heldout_v5b.jsonl) would give an untouched number. Not run.
+  - ⚠️ The start guard took all 20 holds at every step, so the policy's own behaviour in a nothing-ripe scene is
+    still untested.
+
+## 31. Day 1 of the experiment plan (2026-11-29 afternoon; owner: "start the day 1 stuff")
+
+Plan, predictions (written before each result) and raw results: `outputs/notes/2026-11-29_day1/` (PLAN.md,
+PREDICTIONS.md; git-ignored, so the results are repeated here). Papers: `reports/Harvest policy failures and
+fixes.md` (four research tracks, ranked list of 16 experiments). Baseline: act_teacher_v6b64 20k, 49/100.
+
+- **Funnel from the four 100-scene logs** (each truss counted once; "lost at the cut" = not in the jaw 0.5 s after
+  the cut and never in the crate): lost at the cut 13 / 7 / 24 / 37 (15k/20k/25k/30k); cut + held but not delivered
+  10 / 13 / 10 / 9; never cut 36 / 25 / 29 / 28. The slide after 20k is the truss lost at the cut. Lost cuts' stalk
+  offset along the fingers at the cut (`aim_cut.off_grip_mm` z, + = deeper than the blade), median: -6.8 / -1.6 /
+  -4.3 / -8.3 mm against about 0 for held cuts; more lost cuts come on a second closing (6/4/8/15 of the lost, the
+  overlapping count). **Settled by traced reruns (`sim/scripts/close_timing.py`): the arm stops short, then
+  closes.** At 30k (rerun 25/100, 35 lost at the cut) the stalk sat a median -8.2 mm along the fingers when the jaw
+  command fell (held cuts -0.8 mm), and in 27 of 35 it had stopped moving (0.0 mm/s); only 3 were still coming in.
+  At 20k the 7 lost cuts look the same (-6.2 mm, mostly levelled). My first reading ("closes too early") was wrong.
+  8 mm short is the v5 jaw's edge in the catch map (depth -6: 8/9 delivered, -9: 0/9); v6 delivered 8/9 at -9. The slide sits on s0 targets (s0 success 17/27/11/8 of 41).
+- **The 20 scenes 20k cut but didn't deliver, replayed with video + trace** (`sim/scripts/drop_autopsy.py`,
+  videos `outputs/videos/eval_truss_v6b64_020000_dropped/`): 14 repeat, 3 succeed, 1 doesn't cut. Of the 16 that
+  fail again: 7 lie across a crate wall with 1-2 fruit outside (released over the crate; 5 over the far-right wall
+  of the side view), 6 fall out at the cut with the jaw still shut (the arm then carries an empty jaw to the crate
+  and opens it there), 1 slips near the crate, 1 loses 3 fruit at the release, 1 opens 35 cm up.
+- **The 20k policy on the v6 jaw** (K7's test; `eval_truss.py --jaw v6 --layout-jaw v5`: scenes decided with v5,
+  because with v6 from the start 15 of the 100 seeds ripen another truss or other plants,
+  `whatif/jaw_scene_check.py`): **2/100, cut 7.** v6's cutting point sits 21.5 mm further back along the fingers
+  than v5's (`truss_ik.cut_point_in_gripper`), and the policy stops with the stalk a median 24 mm in front of it.
+  Of the 20 v5 drops it cut 3 (2 fell at the cut, 1 cut at 43.5 s still held at the time-out). So this test does
+  not say whether v6 holds better. Teacher-driven catch map (24-25 Nov, success out of 9): v6 more forgiving
+  off-centre but patchy (table in PREDICTIONS.md section 1).
+- **Blend of 15k + 20k + 25k weights** (`sim/scripts/blend_checkpoints.py`): **48/100**, level with 20k (19 vs 20
+  scenes only one solved, p = 1.0). No free win; whether a falling LR / EMA stops the slide needs a training run.
+  (lerobot at the pinned 5aa74557 has `--ema.enable=true`, commit 266be2bd.)
+- `generate_truss.NOISE_OFF` switches the teacher's recovery noise off at the stalk, the cut, the squeeze and the
+  release: the policy never saw an off-course state at the two moments that fail.
+- **Rerun noise:** the same checkpoint twice on the same 100 seeds (policy on the GPU both times): 20k 49 and 52
+  (13 scenes differ), 30k 26 and 25 (7 differ). The blend differs from 20k on 39 scenes: a real difference.
+- **Release spot** (20k traced rerun): the jaw always opens off-centre toward +x +y (median 4 cm / 4 cm from the
+  crate's centre, where the teacher's release poses are). Opened 55 mm or more off-centre along y: 7 of 18 releases
+  went wrong; under 55 mm: 3 of 27 (Fisher p 0.064).
+
+## 32. Day 2 (2026-11-29 evening; owner: "from now on even if it lands on crate wall count it as a success, as long as a part of the whole truss is within crate bounds ... then start on the free or laptop only work for day 2")
+
+Predictions (written before each result) and raw results: `outputs/notes/2026-11-29_day2/` (PREDICTIONS.md,
+jobs_day2.txt, logs; git-ignored, so the results are repeated here).
+
+- **The success rule since 2026-11-29** (`truss_scene.in_crate_part`, `eval_truss.py`): cut + some part of the
+  target (a fruit or a stalk piece) inside the crate walls at most 3 cm over the rim + no wrong cut + no fruit off.
+  The old rule (every fruit inside) stays in each log as `success_all_in_crate`; `checkpoint_table.py` shows both.
+  A truss still hanging in the jaw at the time-out can't pass by hanging low: of 100 traced 20k runs (Day 1) 2
+  ended held, and the one over the crate had its lowest fruit at 125 mm (rim + 3 cm = 80 mm).
+- **All six checkpoints again, 100 held-out scenes (heldout_v5), policy only, guards on:**
+
+  | Step | Success, new rule | Old rule, same run | Old rule, first test (11-29 morning) | Cut |
+  |---|---|---|---|---|
+  | 5k | 25 | 20 | 9/25 (25 scenes) | 43 |
+  | 10k | 36 | 22 | 8/25 (25 scenes) | 67 |
+  | 15k | 48 | 46 | 39 | 64 |
+  | 20k | 57 | 53 | 49 | 74 |
+  | 25k | 40 | 38 | 36 | 75 |
+  | 30k | 30 | 28 | 26 | 75 |
+
+  20k stays the best and the slide after it stays (cut ~75 at 20k-30k, success falls). My prediction (+5 to +12
+  per checkpoint) was too high: the rule added 2-5 (10k: 14, it lands many across a wall).
+- **Why the rule added so little:** 62 trusses over the six runs ended partly in the crate (11 at 20k). 29 count;
+  the other 33 also lost a tomato, which still fails. From the run logs' "plucked" lines (order against the cut
+  line): 16 of the 33 lost a fruit of the target BEFORE the cut (torn off on the way in), 4 knocked fruit off a
+  neighbouring truss, 13 lost one of the target's own fruit after the cut (carry or landing: the logs can't tell).
+  So most of them are not wall landings at all: the loose fruit lies outside the crate, which is what makes the
+  truss "partly in". Fully-in-crate trusses lost a fruit 14 times in 221. Not a test artifact of the longer episode
+  (a partial landing runs to the 45 s time-out, a full one stops 3 s after landing): in 13 traced Day 1 releases
+  over the crate (20k + 30k) the arm never touched the truss again and went home.
+- **The rerun moved more than the rule did:** on identical scenes, settings and policy code path (checked: same
+  targets, same cue numbers to the last digit, `git diff b54d399 d2eed1b` changes nothing on the policy-only path)
+  the old-rule score rose on all four checkpoints tested twice: 15k +7, 20k +4, 25k +2, 30k +2 (22 scenes only the
+  rerun solved against 7 only the first test solved). At 20k, 49 -> 57 is +4 rerun and +4 rule. Unexplained; a
+  rerun can move a checkpoint by 7, so gaps under ~10 between checkpoints are not solid.
+- **20k on a fresh list** (heldout_v5b, 100 scenes never used to pick a checkpoint): **58/100** new rule (old 52,
+  cut 77, holds 20/20 by the start guard). Level with heldout_v5's 57: the 20k score isn't a product of picking it.
+- **The teacher takes over** (hybrid diagnostics, teacher in the loop: not scores; `eval_truss.py --hybrid --trigger
+  crate|cut`, new):
+  - *Over the crate* (63 of 100 scenes reached it: cut truss over the crate, stalk < 30 mm from the jaw): the teacher
+    lowers and releases: 53 fully inside with no fruit off, 3 partly inside (clean), 7 with a fruit off (6 of them
+    its own fruit after it took over, i.e. shaken off by the teacher's lowering/release). The policy alone on the
+    same 63 seeds (16:26 rerun): 51 / 4 / 6, 2 not in the crate; from the same condition in the Day 1 traced run 51
+    of 66 fully in. **The landing spot costs almost nothing for either (3 vs 4 partial landings in 63), and under the
+    new rule those count.** (First write-up of this bullet said "the release spot is the teacher's habit": wrong, the
+    teacher's misses are mostly fruit coming off, corrected the same evening.)
+  - *At the cut* (all 76 cut trusses handed over at the cut): 62/100 new rule (55 old); 6 still fall at the cut
+    (not held 0.5 s, not in the crate at all) and in those 6 seeds the policy alone held none either, so the handover
+    doesn't drop trusses. Policy alone 57 (74 cut). On the 69 scenes cut in both: 60 vs 55 (7 only with the teacher,
+    2 only the policy, sign test p 0.18). The policy's carry + release cost at most ~5 per 100.
+- **Does the policy follow the target cue?** (`sim/scripts/cue_follow.py`; first 50 scenes, cue moved 30 px right
+  on the high camera = 19 mm at the cut point, median; jaw position at the close compared with the unshifted rerun):
+  numbers only (observation.environment_state): the jaw closed at the identical spot in 34/50 scenes and within
+  0.4 mm in the rest; success 29 vs 27. **The numbers are ignored.** The drawn box + cross moved (overlay; or both):
+  cut 20-21 vs 37, success 15 / 12 vs 27; the jaw closed ~20 mm from its usual spot, mean move (+19, +4, -5) mm,
+  and in 40-41 of 50 scenes it moved +x by more than 2 mm (0/50 between two unshifted runs, which closed at the
+  identical spot in 45-50 of 50 scenes). Read in the plane the trusses hang in (world y fixed: every stem stands at
+  one y), 30 px right means a target ~91 mm further along the row and lower (median; direction (0.85, 0, -0.53)):
+  the jaw moved +14 mm along that line (median, mean +18.5), about 13-20 % of the way, mean move at cos 0.93 to it.
+  **It follows the drawn box, but only a fifth of the way; the numbers not at all.** (The first write-up of this
+  bullet measured against the smallest move, perpendicular to the camera ray, mostly out of the truss plane, and
+  said "not followed": wrong, corrected the same evening; `cue_follow.py` prints both readings.)
+- **Where 20k's failures are** (new rule; heldout_v5 / v5b): never cut 26 / 23, cut but never in the crate 7 / 12
+  (5 / 9 fell at the cut), in the crate with a fruit off 10 / 7. **Never cut sits in the half of the row nearer the
+  crate:** target cut point at x < 300 mm never cut 4/49 and 7/57, at x >= 300 mm 22/51 and 16/43, on both lists.
+  In those scenes the jaw does close, but ~1 cm off the cut point (median 10-12 mm vs 6.7 mm in cut scenes). In the
+  far-row never-cut scenes the miss is short of the target along the row and low (jaw minus cut point at the closest
+  approach, median x -2.8 / -4.7 mm, z -4.3 / -6.1 mm; x < 0 in 15/22 and 11/16): the jaw doesn't travel far enough
+  toward targets far along the row, which fits a policy that follows target position only part of the way (cue
+  test above). Suggestive, not proven. The v6 recording already put 305 of its ~540 new episodes in the row's far
+  cells (x2/x3, 34-48 cm), so "more far episodes" alone is not proven to fix it.
+
+## 33. Dataset v7: wobble at the stalk + DAgger (2026-11-29 night; owner: "go ahead with the new recording wih the deliberate wobbles at the stalk ... part of v7", "i want about 200 dagger episodes where first the policy fails ... then the teacher steps in", "300 of the wobbly episodes, 300 dagger episodes")
+
+Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each result). v7 = v6's 1,398 + ~300 + ~300.
+
+- **The teacher alone** on the same 200 held-out scenes (heldout_v5 / v5b, `--teacher-drives`): 96/100 and 92/100
+  (new rule), never cut 0-1 in EITHER half of the row (20k never cuts ~40 % of far-half trusses). The far half is a
+  learning problem, not missing or poor demonstrations. Its failures: 11 of 12 a fruit off.
+- **When the policy looks:** every test ran `--n-action-steps 100` (one look per 3.3 s); the close falls 1.5-2 s after
+  the look at frame 100 in nearly every scene, so the close is decided before the stalk. 20k at 25: 58/100 vs 57
+  (41 scenes churn, no gain: far half better, near half worse). The DAgger runs use 25.
+- **Both teacher recipes close lined up** (dry runs, 24 seeds): stalk within 1.5 mm of the jaw's cut point at the
+  close, so v6's noisy half never recorded "close while off". The v6 teacher closes on the clock (SETTLE_S), so a
+  wobble needs a line-up before the close: v7's teacher (`truss_teacher.V7_*`, `generate_truss --stalk-wobble`):
+  wobble_at_stalk = a HELD offset of the executed command (60 % short 4-12 mm along the fingers, else aside 2-5 mm x
+  / 4-10 mm along the stalk; hold 0.4-0.9 s, faded 0.15 s; half-strength AR noise on top; sag integrator frozen; the
+  recorded label stays the cut pose) -> align_at_stalk (no noise, until the stalk is within 3 mm x / 2.5 mm z in the
+  jaw, live; 2 s timeout REJECTS the episode) -> settle 0.2 s -> close. AR noise alone (first try) moved the stalk
+  only 2-3 mm, short-and-still never. Fixed on the way: the offset IK wrote the planning copy (one seed planned
+  another release) and steered the body origin (aside offsets 2-3x); `generate_truss.play` now rebinds the teacher's
+  live MjData (new_scene builds new objects).
+- **Wobble trial part p00:** 25 kept of 41 scenes in 53 min (2.1 min/episode, as v6), peak 3.9 GB, 1.1 GB;
+  `v6_check.py parts` storage/gate/cue PASS (its quota check reads v6's plans: not for v7). In the stored data the arm
+  sits ~|offset| off the cut pose during the hold (median ratio 1.05) while the label stays near it. Short offsets
+  were kept less often (8 of 12 vs 17 of 20: shoulder stalls) -> 60 % short for the full run.
+- **DAgger** (`eval_truss --hybrid --rejoin --trigger failing --pre-close-mm 6 --teacher-lineup --abandon-unkeepable
+  --record`, 20k at 25): the teacher takes over when the gate fires (stuck 4 s / late / pre-close: the policy closing
+  with the stalk > 6 mm short) and finishes; recorded from the hand-over on; kept only if the judge passes. Trial, 40
+  fresh scenes: 10 kept (25 %), all from "stuck"; 14 scenes the policy did alone. Against the policy alone on the same
+  scenes: 10 of 14 stuck takeovers never cut alone, 4 cut only after 15-30 s of hovering (normal: 6 s). Pre-close
+  fired twice, neither kept (one resync went back to the standoff: now it always slides on).
+- **Full run started 23:33** (commit cffb0ea): wobble p01-p11 (seed_plan_v7, 275 episodes, 11 cells level; x2z2 has no
+  census seeds left) + DAgger p00-p11 (25 kept each, seeds 10310000 + 10000 N), 3 jobs at a time.
+- **Recorded 2026-11-29 22:35 to 11-30 14:39: 600 new episodes.** Wobble 300 (13 parts p00-p12, 155 short / 145
+  aside; per cell ~29, x2z1 25, x3z0 14, x2z2 none left in the census). DAgger 300 from 1,252 scenes (24 %; parts
+  p00-p10, p12, p13: p11 was stopped at 1 episode and split in two to run 4 jobs, K7 "use like 5gb more"): taken over
+  for stuck 183, harm (jammed servo / pressing) 82, pre-close 35; hand-over rejoin 211, slide on 80, resync 9. Checks:
+  all 26 parts stored as v6 (h264 g1) with the picture gate passing (0 differ), the DAgger parts equal their eval logs
+  (episodes, frames, cue numbers), and a test merge of the 600 (292,286 frames) passed the gate (3,600 frames). 22.5 GB.
+- **Storage moved to Drive (K7 2026-11-30):** the 17 Hub repos (~90 GB) copied to MyDrive/hf_backup_2026-11-30 by
+  `sim/colab_hub_to_drive.ipynb` (run through Chrome), every file checked read back from Drive (ALL 17 REPOS PASS),
+  then deleted from the Hub. v7 is built on Colab from the Drive copy of v6 + the 600 new episodes (tars + MANIFEST).
+
+## 34. Dataset v7 at 320x240 on the laptop, then every policy on one test (2026-11-30 to 12-01; owner: "we will try training on downsampled video and if it doesn't work then we will switch back to full size videos", "no no downsample v7 video", "I want all Evals over every policy that we still have from v1")
+
+Raw notes: `outputs/notes/2026-11-30_downsample/` (PREDICTIONS.md), `outputs/notes/2026-12-01_all_evals/` (RESULTS.md,
+run_all_evals.sh, logs).
+
+- **Why 320x240:** at 640x480 the laptop's GPU (RTX 1000 Ada, 6 GB) fits a batch of 8; at 320x240 a step is 3.6x
+  faster at equal batch and 32 fits. 20k (trained at 640) given 320-quality pictures (`eval_truss --img-scale 0.5`)
+  fell 57 -> 38/100 (never cut 26 -> 46): it uses fine detail when aiming, so only a policy TRAINED at 320 could answer.
+- **Data:** v6 came back from Drive as 57 tar pieces (`sim/colab_v6_pieces.ipynb`, each file checked against the
+  Hub's record), shrunk by `sim/scripts/downsample_dataset.py` and merged with the shrunk 600 new episodes
+  (`merge_parts.py`): `blush_sim_teacher_v7_s5`, 1,998 episodes / 957,095 frames, picture gate PASS (11,988 frames),
+  29 GB on the laptop.
+- **Training:** `sim/scripts/train_laptop.sh act_teacher_v7s5b64 krish5831/blush_sim_teacher_v7_s5 20000 0.5 10000`,
+  the v6b64 recipe (64 per update as 2 x 32 accumulated, learning rate 3e-5 constant, full precision), 0.50 s per loop
+  step. ⚠️ The memory cap killed it at loop step 28,456 (lerobot's video decoder cache: now set in train_laptop.sh);
+  resumed from loop 020000 with the same data order, and the resumed loss matched the first run's.
+- **Result (heldout_v5, 100 scenes, policy only, `--img-scale 0.5`): 10k 52, 15k 22, 20k 62/100, the best policy so
+  far** (v6b64 at 640: 36, 48, 57). Against v6b64 20k scene by scene: both 39, only v7 23, only v6b64 18, neither 20;
+  exact sign test p = 0.53, so 320x240 loses nothing but is not proven better. v7 20k cuts more (83 vs 74, never cut
+  17 vs 26) and more cleanly (52 vs 45); closest median 9.1 vs 7.2 mm. The 15k dip is a checkpoint-to-checkpoint swing
+  at a constant learning rate, not the resume.
+- **Every policy we still have, on today's test** (owner 12-01, "Every checkpoint, 25 scenes", then the best of each on
+  all 100; 81 tests, every hold scene left alone by the start guard). Best checkpoint of each, 100 scenes:
+
+  | Policy (checkpoint) | Success | Old rule | First closing + held | Clean | Cut | Never cut | In crate | Closest |
+  |---|---|---|---|---|---|---|---|---|
+  | onelayout_v1 (40k) | 0 | 0 | 0 | 0 | 0 | 100 | 0 | 229.3 mm |
+  | v3 (45k) | 28 | 27 | 10 | 23 | 57 | 43 | 29 | 13.6 mm |
+  | v5 (70k) | 18 | 13 | 17 | 15 | 41 | 59 | 15 | 13.3 mm |
+  | v5_mj4 (100k) | 21 | 14 | 19 | 17 | 48 | 52 | 21 | 12.4 mm |
+  | v5b64 (45k) | 47 | 41 | 45 | 37 | 73 | 27 | 45 | 7.2 mm |
+  | v6b64_blend (15k+20k+25k) | 53 | 48 | 51 | 44 | 80 | 20 | 49 | 5.6 mm |
+  | v6b64 (20k) | 57 | 53 | 53 | 45 | 74 | 26 | 56 | 7.2 mm |
+  | **v7 320x240 (20k)** | **62** | **51** | **57** | **52** | **83** | **17** | **53** | **9.1 mm** |
+
+  25-scene curves (successes of 25): v3 peaks 9 at 45k and ends 3 at 100k; v5 peaks 7 at 70k; v5b64 18 at 45k, 8 at
+  70k; v6b64 16 at 20k, 4 at 30k; v7 5k 13, 10k 15, 15k 8, 20k 23. Full curves in RESULTS.md.
+- **Read:** the recipe was the biggest step (v5 -> v5b64, same data, batch 8 -> 64: 18 -> 47); data since then added
+  +10 (v6b64) and +5 (v7). Every long run peaks mid-way and slides (v3 and v5b64 at 45k, v6b64 at 20k). v3 beats v5
+  (28 vs 18), not explained. onelayout_v1 never cuts.
+
+## 35. Where v7 fails, 100 new scenes, and the v8 plan (2026-12-01 night; owner: "run analysis on all the test episodes on the v7 20k checkpoints and try to understand where it fails, what are usually common causes of failure and how to fix it so we can make an even better v8 to reach 70% success rate and also test on 100 new episodes")
+
+Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2026-12-01_v7_failures/`. New tools:
+`sim/scripts/fail_buckets.py`, `last_look.py`, `sightlines.py`. New test list: `sim/heldout_v7.jsonl`.
+
+- **The failures are the close.**
+  - heldout_v5, act_teacher_v7s5b64 20k, 62/100: never cut 17 (the jaw closed about 1 cm beside the stalk, all
+    17), lost at the cut 12 (stalk a median 5.9 mm short of the blade, the arm stopped: 12 of 12 traced),
+    spoiled 5, lost later 4.
+  - After a clean cut the carry and release are fine (drop autopsy: 57 let go over the crate, 3 beside it).
+  - A traced rerun gave 60, with the same answer in 94 of 100 scenes.
+  - 10k and 20k: both solve 38 scenes, only 20k 24, only 10k 14.
+- **The close is decided 0.9 to 2.2 s ahead (median 1.35 s)**, by the plan made at frame 100, when the jaw is still
+  2-4 cm away. Success by that distance: under 20 mm 73 %, 20-30 mm 67 %, 30-45 mm 55 %, over 45 mm 29 %.
+- **The half by the crate (x >= 300 mm).** Success 21/49 against 41/51 in the near half.
+  - The stalk's spread in the jaw at the close is 5.0/7.0 mm (x/z, robust), against 3.0/3.9.
+  - Closes more than 1 cm off: 14 against 2.
+  - Both fixed lenses stand at x = 20 mm: 0.44 m from these targets against 0.29 m, and their lines of sight cross
+    at 49° against 77°.
+  - The aim has no bias (jaw position at the close against the cut point: slope 0.99 / 1.00).
+  - The arm hides the cut point at the last plan in only 6 of 49 scenes (4 of 29 failures); rays were cast with the
+    traced arm pose.
+  - v6b64 at 640 misses there just as often, so more pixels alone do not fix it.
+- **Planning more often fails in its own way.**
+  - Every 25 frames: 50/100. The shallow cuts nearly vanish (12 -> 3), but 21 scenes never close. Each plan again
+    puts the close about 1.4 s ahead; in 9975041 the jaw command falls to 24-25 at the end of each plan and jumps
+    back to 27 at the next, for 40 s, 7-9 mm from the cut point.
+  - ACT's averaging (0.01, older plans weigh more): 63/100, no gain (11 vs 10 scenes only one of the two solves).
+  - Consistent with a close timed by the plan's clock rather than by the sight of the stalk in the jaw (the v6
+    teacher closes on a clock). v6b64 at 25 never closes in 12 scenes (near half 5), v7 in 21 (16).
+- **100 new scenes** (`heldout_v7.jsonl`: seeds 9990000-9990061 / 9995000-9995063, teacher dry run, 100 of 126,
+  `--world crate23 --rig trio --layout-rig base`): v7 20k scores **60/100**.
+  - Per half: near 44/59, by the crate 16/41. Weighted to heldout_v5's 51/49 mix of halves: 57.
+  - The failures are the same: never cut 20, lost at the cut 11, spoiled 8, lost later 1.
+  - Both lists together: 122/200.
+  - v6b64 20k on the new scenes: 59/100 (near half 38/59, by the crate 21/41). Over both lists v7 122 against
+    v6b64 116 (only v7 43, only v6b64 37, p 0.58): v7 is NOT measurably better. It traded never cut (29 -> 20)
+    for lost at the cut (5 -> 11).
+- **What v7's DAgger round taught** (the 300 recorded rescues' `handoff_leg`, logs/dagger/p*):
+  - Only 80 slide straight in.
+  - 211 first move the jaw away: 100 "escape" from a median 16 mm, 111 back to the standoff from a median 36 mm.
+    151 of these began within 40 mm of the stalk.
+  - The jaw open just short of the stalk is labelled "back off" about 2.5x as often as "go in". That fits v7
+    hesitating more than v6b64 at 25 (never closed 21 vs 12; near half 16 vs 5), and may be why the 600 extra
+    episodes moved the total by about 0. Likely, not proven.
+- **v8 plan (recording and training need the owner's go):**
+  1. Retrain on v7 minus the 211 back-off rescues (1,787 episodes, laptop about 6 h, no recording) and test at 100
+     and 25 on both lists. This is the cheapest decisive check of the reading above.
+  2. A DAgger round whose rescues slide in, line up and close from within about 4 cm (never back off unless the way
+     in is blocked), with a new "waited near the stalk" trigger, recorded at 25.
+  3. A cool-down with EMA (laptop, about 1.5 h).
+  4. A lens nearer the crate end: a paper check with `whatif/camera_score.py` first. The camera reading fits but is
+     untested.
+
+  Gains are unknown. 70 % is measured on both lists: 140/200, scene by scene against v7 20k's 122.
