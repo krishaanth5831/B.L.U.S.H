@@ -23,7 +23,8 @@
 set -euo pipefail
 RUN=${1:?run name}; FROM=${2:?the pretrained_model folder to start from}; DS=${3:?dataset repo id}
 UPDATES=${4:-5000}
-ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}; DECODERS=${DECODERS:-50}   # train_laptop.sh's
+ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}; DECODERS=${DECODERS:-20}   # train_laptop.sh's (50 -> 20
+#                                                                   after step 1's OOM at loop 25,244, 2026-12-02)
 STEPS=$((UPDATES * ACCUM))
 DECAY=${DECAY:-$STEPS}               # scheduler steps until the rate is 0: one per loop step (see the header)
 SAVE=${SAVE:-$((1000 * ACCUM))}      # a checkpoint (live + EMA) every 1k updates

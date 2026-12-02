@@ -32,7 +32,10 @@ WORKERS=${WORKERS:-4}                # 4 kept the GPU fed at 320x240 (data_s 0.0
 # pin 5aa74557). With 4 workers on v7_s5 that outgrew MemoryMax 12G: act_teacher_v7s5b64 was killed at loop step 28,456
 # (2026-12-01 08:32). Resumed from loop 020000 with 50 (--resume=true --config_path=<ckpt>/pretrained_model/
 # train_config.json, same data order) and it ran to the end without trouble.
-DECODERS=${DECODERS:-50}
+# ⚠️ 50 is not enough either: act_teacher_v7nobackoff_s5b64 (v8 step 1, 1,787 episodes) was killed at loop step 25,244
+# (2026-12-02 17:40, anon 11.6 GB of the 12G at 17:16; each worker ~2.6 GB). Resumed from 020000 with 20. Random
+# frames from ~5,400 videos almost never hit a 50-decoder cache anyway (a guess from the counts, unmeasured).
+DECODERS=${DECODERS:-20}
 # EXTRA: more lerobot-train arguments, each word quoted for the unit's bash -c (v8 step 1, 2026-12-02:
 #   EXTRA="--dataset.exclude_episodes=[...]" from sim/scripts/v7_backoff_rescues.py). WATCH=0: no test unit (dry runs).
 EXTRA=${EXTRA:-}; WATCH=${WATCH:-1}
