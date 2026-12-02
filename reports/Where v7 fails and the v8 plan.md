@@ -267,6 +267,15 @@ after item 1. Item 4 (the camera, on paper) starts now.
    From within about 4 cm it slides in, lines up and closes: it never backs off first. Today `--slide-on-mm 40`
    only does that when the way in is clear, otherwise it rejoins via the standoff. Back off only when sliding in
    would hit something. v7's round shows the size is not the lever (300 rescues, about 0 net). The content is.
+
+   **Trial, 2 Dec** (dev 639cb16: `--wait-mm 30 --wait-s 2 --slide-unless-blocked`; v7 20k planning every 25 frames;
+   80 fresh scenes from seed 10600000; recorded at 640x480 as v6). The policy finished 20 scenes without help. In 12
+   the gate fired after the damage was done (9 a neighbour already swung 15 mm or more), so those had no rescue. The
+   teacher took over in 48 and 35 of those ended in the crate. **25 were kept (31 % of the scenes): all 25 begin with
+   the slide-in** (none backs off, no slide was blocked), 20 of them on the new trigger (the jaw within 30 mm of the
+   stalk for 2 s without closing). Of the 23 rescues not kept, 7 closed without the blade ever touching the stalk, 9
+   moved a neighbour or knocked a fruit off, 4 stalled a joint, 2 never lined the stalk up, 1 missed the crate. A kept rescue is about 350 frames and 27 MB of video
+   at 640x480. 300 kept means about 970 scenes.
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
    `--ema.enable=true`, on the laptop (about 1.5 h, no Colab units). It targets the checkpoint-to-checkpoint
    reshuffling (10k vs 20k: 38 / 24 / 14). Expected 0-5 points; worth doing at the end of any v8 run.
