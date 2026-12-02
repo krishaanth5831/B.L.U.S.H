@@ -1600,6 +1600,16 @@ Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2
     hesitating more than v6b64 at 25 (never closed 21 vs 12; near half 16 vs 5), and may be why the 600 extra
     episodes moved the total by about 0. Likely, not proven.
 - **v8 plan (recording and training need the owner's go):**
+  0. Added 2026-12-02. Owner: "also try playing around with things like chunk size, refiner, blend and inference
+     delay to see how it affects the policy. add this to the v8 plan". The same v7 20k run differently, no training.
+     Screen on heldout_v5, confirm the best on heldout_v7. The settings:
+     - chunk size: n_action_steps 75 and 50;
+     - a refiner near the close, which re-plans the arm joints every 10 frames and keeps the close time (new
+       `--refine-aim`);
+     - checkpoint blends 15k+20k and 10k+15k+20k, plus ACT averaging at 0.1;
+     - inference delay of 0 / 3 / 10 frames at 90 actions per plan (new `--inference-delay`).
+
+     Details are in the report, item 0. Not run yet.
   1. Retrain on v7 minus the 211 back-off rescues (1,787 episodes, laptop about 6 h, no recording) and test at 100
      and 25 on both lists. This is the cheapest decisive check of the reading above.
   2. A DAgger round whose rescues slide in, line up and close from within about 4 cm (never back off unless the way
