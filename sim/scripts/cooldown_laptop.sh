@@ -8,7 +8,7 @@
 #       outputs/train/act_teacher_x/checkpoints/040000/pretrained_model krish5831/blush_sim_teacher_v7_s5 5000
 # One systemd user unit, blush-<run>; log outputs/train_<run>.log; no test unit (test checkpoints/*/pretrained_model_ema
 # with eval_truss.py). The rest of train_laptop.sh's recipe, unchanged: batch 2 x 32 = 64 per update, full precision,
-# picture augmentation on, weight decay 1e-4, gradient clip 10, seed 1000, 20 video decoders per data worker.
+# picture augmentation on, weight decay 1e-4, gradient clip 10, seed 1000, the decoder cache sized to the dataset.
 # ⚠️ lerobot's policy preset replaces any --scheduler with ACT's (none) unless --use_policy_training_preset=false
 #   (configs/train.py validate), so the optimizer is spelled out: AdamW 3e-5 on every weight (lerobot then puts all
 #   weights in one group; the recipe gives the backbone 3e-5 too), weight decay 1e-4 (AdamWConfig's default is 1e-2),
@@ -23,9 +23,17 @@
 set -euo pipefail
 RUN=${1:?run name}; FROM=${2:?the pretrained_model folder to start from}; DS=${3:?dataset repo id}
 UPDATES=${4:-5000}
-ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}; DECODERS=${DECODERS:-20}   # train_laptop.sh's
-# ⚠️ Memory grows ~0.33 MB per loop step whatever DECODERS is (train_laptop.sh's header): the default 5,000 updates
-# = 10k loop steps add ~3.3 GB to a fresh process's ~5 GB, inside MemoryMax 12G. Above ~20k loop steps: resume.
+ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}   # train_laptop.sh's
+# ⚠️ The decoder cache holds every video file of the dataset (train_laptop.sh's header: a smaller one makes the
+# memory grow ~0.33 MB per loop step; 3.2 MB per open decoder per worker, capped at DECODER_GB over all workers).
+NVID=$({ find "$HOME/.cache/huggingface/lerobot/$DS/videos" -name '*.mp4' 2>/dev/null || true; } | wc -l)
+DECODER_GB=${DECODER_GB:-4}
+CAP=$(( DECODER_GB * 1000 * 10 / (32 * WORKERS) ))
+if [[ -z ${DECODERS:-} ]]; then
+  if (( NVID == 0 )); then DECODERS=100; echo "⚠️ no videos found for $DS under ~/.cache/huggingface/lerobot: decoder cache 100 (lerobot's default)"
+  elif (( NVID + 4 > CAP )); then DECODERS=$CAP; echo "⚠️ $NVID video files, decoder cache capped at $CAP per worker: memory will grow, resume every ~20k loop steps"
+  else DECODERS=$(( NVID + 4 )); fi
+fi
 STEPS=$((UPDATES * ACCUM))
 DECAY=${DECAY:-$STEPS}               # scheduler steps until the rate is 0: one per loop step (see the header)
 SAVE=${SAVE:-$((1000 * ACCUM))}      # a checkpoint (live + EMA) every 1k updates
@@ -35,6 +43,7 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"
 [[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
+echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
 [[ -e $FROM/model.safetensors ]] || { echo "no model.safetensors in $FROM"; exit 1; }
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H cool-down $RUN" \
