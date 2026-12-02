@@ -1582,7 +1582,8 @@ Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2
     puts the close about 1.4 s ahead; in 9975041 the jaw command falls to 24-25 at the end of each plan and jumps
     back to 27 at the next, for 40 s, 7-9 mm from the cut point.
   - ACT's averaging (0.01, older plans weigh more): 63/100, no gain (11 vs 10 scenes only one of the two solves).
-  - The close follows the plan's clock, not the sight of the stalk in the jaw (the v6 teacher closes on a clock).
+  - Consistent with a close timed by the plan's clock rather than by the sight of the stalk in the jaw (the v6
+    teacher closes on a clock). v6b64 at 25 never closes in 12 scenes (near half 5), v7 in 21 (16).
 - **100 new scenes** (`heldout_v7.jsonl`: seeds 9990000-9990061 / 9995000-9995063, teacher dry run, 100 of 126,
   `--world crate23 --rig trio --layout-rig base`): v7 20k scores **60/100**.
   - Per half: near 44/59, by the crate 16/41. Weighted to heldout_v5's 51/49 mix of halves: 57.
@@ -1591,12 +1592,20 @@ Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2
   - v6b64 20k on the new scenes: 59/100 (near half 38/59, by the crate 21/41). Over both lists v7 122 against
     v6b64 116 (only v7 43, only v6b64 37, p 0.58): v7 is NOT measurably better. It traded never cut (29 -> 20)
     for lost at the cut (5 -> 11).
+- **What v7's DAgger round taught** (the 300 recorded rescues' `handoff_leg`, logs/dagger/p*):
+  - Only 80 slide straight in.
+  - 211 first move the jaw away: 100 "escape" from a median 16 mm, 111 back to the standoff from a median 36 mm.
+    151 of these began within 40 mm of the stalk.
+  - The jaw open just short of the stalk is labelled "back off" about 2.5x as often as "go in". That fits v7
+    hesitating more than v6b64 at 25 (never closed 21 vs 12; near half 16 vs 5), and may be why the 600 extra
+    episodes moved the total by about 0. Likely, not proven.
 - **v8 plan (recording and training need the owner's go):**
-  1. A second DAgger round at the stalk, recorded with v7 20k planning every 25 frames. The teacher takes over when
-     the jaw waits near the stalk, closes off the cutting zone, or is stuck short, then lines up and closes. Plus
-     teacher episodes with a varying wait before the close. Then v8 at 320x240 on the laptop, tested at 25 and 100.
-  2. A cool-down with EMA from v7 20k (laptop, about 1.5 h).
-  3. A lens nearer the crate end: a paper check with `whatif/camera_score.py` first, then a re-render of v7 from
-     the saved states.
+  1. Retrain on v7 minus the 211 back-off rescues (1,787 episodes, laptop about 6 h, no recording) and test at 100
+     and 25 on both lists. This is the cheapest decisive check of the reading above.
+  2. A DAgger round whose rescues slide in, line up and close from within about 4 cm (never back off unless the way
+     in is blocked), with a new "waited near the stalk" trigger, recorded at 25.
+  3. A cool-down with EMA (laptop, about 1.5 h).
+  4. A lens nearer the crate end: a paper check with `whatif/camera_score.py` first. The camera reading fits but is
+     untested.
 
-  70 % is measured on both lists: 140/200, scene by scene against v7 20k's 122.
+  Gains are unknown. 70 % is measured on both lists: 140/200, scene by scene against v7 20k's 122.

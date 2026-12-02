@@ -20,17 +20,20 @@
   The jaw closes more than 1 cm off in 14 of 49 scenes, against 2 of 51 in the near half. The arm does not hide
   the target from the cameras when the policy decides (4 of 29 failures).
 - **Planning more often does not fix it on its own.** Planning every 25 frames stops the shallow cuts (12 → 3), but
-  then the policy never closes at all in 21 scenes: 50/100. The close follows each plan's own clock, not the sight
-  of the stalk in the jaw. ACT's averaging of overlapping plans: 63/100, no better: it never hesitates, but the
+  then the policy never closes at all in 21 scenes: 50/100. That is consistent with a close timed by each plan's own
+  clock rather than by the sight of the stalk in the jaw. v6b64 hesitates too at 25 (12 scenes), v7 more (21). ACT's averaging of overlapping plans: 63/100, no better: it never hesitates, but the
   plans made from further away still weigh in.
 - **On 100 new scenes v7 scores 60/100** (57 weighted to heldout_v5's mix of the two halves), with the same failures
   in the same place. v6b64 scores 59 on the same scenes. Over both lists it is 122 vs 116 of 200 (p 0.58), so v7 is
   not measurably better than v6b64. The extra data traded one failure at the close for another.
-- **v8:** teach the close from what the claw camera sees (a second DAgger round at the stalk, recorded with the
-  policy planning every 25 frames, plus demonstrations whose close comes after a varying wait). Then let it plan often
-  near the stalk, and add the cool-down with weight averaging that is already on the list. A camera nearer the crate
-  end is a separate, rig-level decision, to be checked on paper first. Measure 70 % on 200 scenes (both lists),
-  scene by scene against v7 20k.
+- **v7's DAgger round taught the jaw to back off near the stalk.** In 211 of its 300 rescues the teacher first moves
+  the jaw away from the stalk (to the standoff, or an escape move from a median 16 mm), and only 80 slide straight in.
+  That fits v7 hesitating more than v6b64. It may also be why the 600 extra episodes moved the total by about 0.
+- **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
+  rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
+  cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
+  decision, to be checked on paper first. Measure 70 % on 200 scenes (both lists), scene by scene against v7 20k.
+  How much any of this gains is unknown.
 
 ## The tests behind this
 
@@ -108,11 +111,32 @@ plan again close to the stalk, and that test was run:
   of all the plans that cover the moment. With the usual setting (0.01) the older plans weigh slightly MORE than the
   newer ones, so the close is still mostly decided from 2 to 4 cm away. A setting that weights the newest plans more
   is possible in lerobot but untested here.
-- **v6b64 behaved the same way** at 25 (58 vs 57, near half worse, far half better; notes 33). So the policy has
-  learned "close about 1.4 s after planning", not "close when the stalk is in the jaw". That fits the v6 teacher: it
-  closes on a fixed clock (0.2 s settle, 0.65 s close), so in most demonstrations the close comes a fixed time after
-  arrival. Only v7's 600 new episodes break that pattern: the wobbles hold an offset and line up before closing, and
+- **v6b64 hesitates at 25 as well, but less** (58 vs its 57 at 100; never closed in 12 scenes, 5 of them in the near
+  half, against v7's 21 and 16; `fail_buckets.py` on notes 33's run). Both are consistent with a policy that learned
+  "close about 1.4 s after planning" more than "close when the stalk is in the jaw". That fits the v6 teacher, which
+  closes on a fixed clock (0.2 s settle, 0.65 s close): in most demonstrations the close comes a fixed time after
+  arrival. The evidence is the 21 scenes and the sawtooth above, not a direct test. Only v7's 600 new episodes break that pattern: the wobbles hold an offset and line up before closing, and
   the DAgger rescues line up from wherever the policy left the jaw. They are 600 of 1,998.
+
+## What v7's DAgger round taught
+
+v7's 300 DAgger episodes were recorded with the policy planning every 25 frames. In each one the teacher took over
+when the policy was failing, and only the teacher's part was recorded (notes 33). How the teacher began matters: the
+first frames of a rescue show the jaw open near the stalk, which is exactly where v7 now hesitates.
+
+| How the recorded rescue began (`handoff_leg` in the DAgger logs) | Rescues | Jaw to stalk at the hand-over (median) | Within 40 mm |
+|---|---|---|---|
+| Slide straight in, line up, close | 80 | 20 mm | 80 |
+| Back off first ("escape"), then come in again | 100 | 16 mm | 88 |
+| Back to the standoff, then come in again | 111 | 36 mm | 63 |
+| Re-planned after a failed rejoin | 9 | | |
+
+- **In 211 of the 300 rescues the first thing the teacher does is move the jaw away from the stalk**, most often from
+  closer than 4 cm. The policy sees the same picture, jaw open just short of the stalk, labelled "back off" about
+  2.5 times as often as "go in and close". Averaged into one answer, that reads as "wait here". It fits the 12 n25
+  scenes parked about 2 cm short, and v7 hesitating more than v6b64.
+- **This is a likely reason, not a proven one,** why the 600 extra episodes moved the total by about 0 (122 vs 116 of
+  200). It can be tested without recording anything (item 1 below).
 
 ## The half of the row next to the crate
 
@@ -137,7 +161,8 @@ are the far ones for the cameras.
 - **The aim has no bias.** Across all 100 scenes the jaw's position at the close follows the cut point one to one
   (slope 0.99 along the row, 1.00 in height). The trouble is the spread, which is larger next to the crate. There
   the targets are 1.5 times further from both lenses (fewer pixels per millimetre, even more so at 320x240), and the
-  two lines of sight cross at a flatter angle, so position along them is less certain.
+  two lines of sight cross at a flatter angle, so position along them is less certain. **This fits, but it is
+  untested:** the arm's pose and the crate also change along the row, and v6b64 at 640x480 did no better.
 - **The arm is not hiding the target** when the policy decides (rays cast from both lenses with the arm in its
   traced pose, `sightlines.py`). At the close itself the jaw stands between the "low" lens and the stalk in 26 of the
   49 scenes by the crate, and never in the near half. That matters only once the policy plans near the stalk.
@@ -178,38 +203,36 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 ## What v8 should change
 
-Ranked by what the evidence supports. Recording and training need K7's go.
+Ranked by what the evidence supports and by cost. Recording and training need K7's go.
 
-1. **Teach the close from the claw camera, then plan often near the stalk.** The 29 failed closes are the bulk, and
-   the 25-frame test shows both halves of the problem: planning near the stalk fixes the depth (12 → 3), but the
-   policy will not close on what it sees. Two kinds of data for that:
-   - **A second DAgger round at the stalk.** v7 20k runs planning every 25 frames, the way v8 should be deployed, so
-     the states it records are the ones that matter. The teacher takes over when the jaw has waited near the stalk
-     without closing, when it starts closing with the stalk outside the cutting zone, or when it is stuck short.
-     From there it lines up and closes, and only that part is recorded. The machinery exists (`eval_truss --hybrid
-     --rejoin --trigger failing --pre-close-mm --teacher-lineup --slide-on-mm --record`); a "waited near the stalk"
-     trigger is new.
-     v7's DAgger kept 300 of 1,252 scenes, in a 15 h night that also recorded the 300 wobble episodes; the size
-     is K7's call.
-   - **New teacher episodes whose close comes after a varying wait** at the stalk (the wobble recipe, extended), so
-     "close 1.4 s after planning" stops being a shortcut.
+1. **Test whether the back-off rescues hurt: retrain on v7 without them.** Take the 211 rescues that begin by backing
+   off out of v7: 1,998 → 1,787 episodes. Keep the 80 slide-ins and the 9 re-plans. Each part's eval log names
+   every recorded rescue's start in recording order, and merge_parts.py's order maps them to episode numbers. Train at 320x240 on the laptop
+   with v7's recipe (20k updates, about 6 h, no recording) and test at 100 and 25 on both lists. If never-closed at 25
+   falls back toward v6b64's 12 and success rises, the data was the problem. If nothing changes, it was not, and item
+   2 needs rethinking. Cheapest decisive step.
+2. **A DAgger round that closes from near the stalk.** With v7 20k (or item 1's policy) planning every 25 frames,
+   the teacher takes over when:
+   - the jaw has waited near the stalk without closing (a new trigger),
+   - it starts closing with the stalk outside the cutting zone, or
+   - it is stuck short.
 
-   Then train v8 = v7 + the new episodes at 320x240 on the laptop (20k updates about 6.5 h) and test it planning
-   every 25 frames and every 100. **Expected:** most of the 29 failed closes are in reach. The 25-frame test already
-   shows 12 → 3 for the shallow ones, but the size of the whole gain is a guess. Roughly 66-75 if the hesitation
-   goes; no gain if the policy still waits for its clock.
-2. **Cool-down with weight averaging, from v7 20k** (already on K7's list). 5k updates with the learning rate
-   falling to 0 and `--ema.enable=true`, now on the laptop: about 1.5 h, no Colab units. Test every 1k. It targets
-   the checkpoint-to-checkpoint reshuffling (38 / 24 / 14 above). **Expected:** 0-5 points, and steadier checkpoints.
-   Do it on v8 as well.
-3. **A camera nearer the crate end** (a rig decision). The half next to the crate is seen from 0.44 m at a 49°
-   crossing. A lens near the crate end would see those targets from about 0.3 m. Check it on paper first with
-   `whatif/camera_score.py` (candidate posts on the crate side: pixels per mm, crossing angle, whether stalk and blade
-   are seen before the cut, room for the arm and the carried truss). Only then re-render v7's pictures from the
-   saved states (`remake_pictures.py`, no re-recording) and retrain. **Expected:** helps the 14-15 big misses by the
-   crate if the policy uses the extra view; v6b64 at 640x480 shows more pixels alone do not.
-4. **Fruit knocked off** (5-6 scenes, and the teacher's own 4 failures): lower priority. Most come with a misplaced
-   close, so item 1 should shrink them too.
+   From within about 4 cm it slides in, lines up and closes: it never backs off first. Today `--slide-on-mm 40`
+   only does that when the way in is clear, otherwise it rejoins via the standoff. Back off only when sliding in
+   would hit something. v7's round shows the size is not the lever (300 rescues, about 0 net). The content is.
+3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
+   `--ema.enable=true`, on the laptop (about 1.5 h, no Colab units). It targets the checkpoint-to-checkpoint
+   reshuffling (10k vs 20k: 38 / 24 / 14). Expected 0-5 points; worth doing at the end of any v8 run.
+4. **A camera nearer the crate end** (a rig decision). The half by the crate is seen from 0.44 m at a 49° crossing.
+   Whether that causes its misses is untested. Check candidate posts on paper first with `whatif/camera_score.py`
+   (pixels per mm, crossing angle, stalk and blade seen before the cut, room for the arm and the carried truss). Only
+   if one scores well, re-render v7's pictures from the saved states (`remake_pictures.py`, no re-recording) and
+   retrain.
+5. **Fruit knocked off** (5-8 scenes per list; the teacher's own 4 failures): lower priority. Most come with a
+   misplaced close.
+
+**How much this gains is unknown.** v7's data round moved the total by about 0, so no number is promised. 70 %
+means +10 on each list, about a quarter of today's failures, almost all of them at the close.
 
 ## How to know v8 reached 70 %
 
