@@ -5,11 +5,17 @@ sha256, in a manifest (lines: bytes sha256 name [drive id]); a match is unpacked
 --done. Chrome's temp and .crdownload files are only read; a file Chrome renamed to its real name is removed once
 unpacked (the original stays on Drive).
 
-    python3 sim/scripts/drive_harvest.py --manifest old_runs_MANIFEST.txt --dest <repo>/outputs/train --done done.txt [names]
+    python3 sim/scripts/drive_harvest.py --manifest old_runs_MANIFEST.txt --dest <repo>/outputs/train \
+        --done done.txt [names]
 Used 2026-12-01 for the six old run tars of the all-policy evals (outputs/notes/2026-12-01_all_evals/). ⚠️ A waiting
 Chrome download can vanish (3 of 6 that morning): if the temp files stop growing, queue the download again.
 """
-import argparse, hashlib, os, pathlib, subprocess, sys, time
+import argparse
+import hashlib
+import pathlib
+import subprocess
+import sys
+import time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--manifest", required=True)
