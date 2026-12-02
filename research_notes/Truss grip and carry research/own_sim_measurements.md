@@ -1619,3 +1619,29 @@ Report: `reports/Where v7 fails and the v8 plan.md`. Raw notes: `outputs/notes/2
      untested.
 
   Gains are unknown. 70 % is measured on both lists: 140/200, scene by scene against v7 20k's 122.
+
+## 36. v8 step 0: the same v7 20k policy played differently (2026-12-02; owner: "try playing around with things like chunk size, refiner, blend and inference delay to see how it affects the policy")
+
+Raw notes: `outputs/notes/2026-12-02_v8_step0/` (README with every row, make_jobs.py, compare.py). Report: "Where v7 fails
+and the v8 plan", item 0. No training, policy-only tests, the baselines' flags, 100 scenes per setting.
+
+- **New code (dev 83e9bfa):** `sim/plan_exec.py` plays ACT's chunks for `eval_truss.py --inference-delay D` (the next
+  plan is asked for D actions early and starts at its own D-th action; the arm holds still for the first D frames)
+  and `--refine-aim K --refine-mode keep|no-later` (once a plan holds the close, plan again every K frames, only the
+  arm follows the new plans). `sim/scripts/check_plan_exec.py`: delay 0 = lerobot's ACT select_action exactly.
+  ⚠️ Replays are not bit-exact even with unchanged code: two runs of the same scene first differ at a plan (frame 200
+  or 303, by 0.01 in a command).
+- **Results, heldout_v5 against v7 20k's 62** (both / only it / only v7 / neither, sign test): 75 per plan 61
+  (47/14/15/24, p 1.00); 50 per plan 61 (46/15/16/23; lost at the cut 12 -> 7, closed beside the stalk 17 -> 22);
+  refiner keep 63 (48/15/14/23), no-later 64 (47/17/15/21, p 0.86); blend 15k+20k 49 (41/8/21/30, p 0.02);
+  blend 10k+15k+20k 57 (48/9/14/29); 90 per plan with no delay 58; delay 3 frames 58 (against no delay 56/2/2/40),
+  delay 10 frames 57 (53/4/5/38; fruit off 12 against 5).
+- **Round 2, heldout_v7 against v7 20k's 60:** refiner no-later 51 (39/12/21/28, p 0.16; near half 33/59 against 44).
+  Both lists: near half 8 against 25 scenes (p 0.005), half by the crate 21 against 11 (p 0.11), all 115 against
+  122/200. The split was written down before round 2 (README 12:00).
+- **Read:** nothing gains on both lists. Fewer actions per plan trade one failure at the close for the other. The
+  refiner helps by the crate and hurts near: "refine only by the crate" needs a fresh list (both lists found it).
+  Blends of a constant-rate run lose. 100 ms of delay is free; 333 ms knocks more fruit off.
+- **Blend tool fix (dev 83e9bfa):** 020000 of v7s5b64 (saved before the 12-01 resume) stores 56 count entries as shape
+  (1,), 030000/040000 as (); `blend_checkpoints.py` now compares the values.
+- ACT averaging at 0.1 not run yet (moved beside the step 1 training); no combination tested (nothing helped).

@@ -29,9 +29,11 @@
 - **v7's DAgger round taught the jaw to back off near the stalk.** In 211 of its 300 rescues the teacher first moves
   the jaw away from the stalk (to the standoff, or an escape move from a median 16 mm), and only 80 slide straight in.
   That fits v7 hesitating more than v6b64. It may also be why the 600 extra episodes moved the total by about 0.
-- **v8 step 0, without any training:** run the same policy differently. Four settings: how many planned actions it
-  plays per plan, a refiner that corrects the aim near the stalk without moving the close, a blend of checkpoints,
-  and an inference delay like the real arm's.
+- **v8 step 0 (run 2 Dec): the same policy played differently gains nothing.** Ten settings, no training: fewer
+  planned actions per plan (75, 50), a refiner that re-aims the arm near the stalk, two checkpoint blends, and an
+  inference delay like the real arm's. None gains on both test lists. Playing fewer actions per plan only swaps one
+  failure at the close for the other. The refiner helps by the crate but costs more in the near half. Blends make it
+  worse. A real-arm delay of 100 ms costs nothing; at 333 ms more fruit gets knocked off.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -208,39 +210,48 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-0. **First, the same policy run differently (K7 2026-12-02; no training, no recording).** Four settings change how
-   v7 20k is played, not what it learned. Each is one 100-scene test (about 15-20 min on 3 workers). Pick on
-   heldout_v5, where every baseline already exists, then confirm the best on heldout_v7.
-   - **Chunk size: how many of the 100 planned actions are played before the next plan.** At 100: 62 and 60. At 25:
-     50, because the shallow cuts stop (12 → 3) but the close keeps moving later. Try 75 and 50 to see whether
-     something in between keeps the first without the second. A shorter chunk at training time (ACT
-     `chunk_size` 50) is a v8 training variant (needs a go).
-   - **Refiner: correct the aim near the stalk without moving the close.** Once the plan being played contains the
-     close (the jaw command falls below `last_look.py`'s `CLOSE_CMD`), plan again every 10 frames. Take only the arm
-     joints from each new plan. The jaw keeps the close time of the plan that first scheduled it. Variant: take
-     the new plan's jaw too, but never let the close come later than first scheduled. Both aim at the main failure
-     (the close aimed from 2-4 cm away and never looked at again) and at what broke at 25 (the close postponed). They
-     use only the policy's own answers, so they would work on the real arm too. Needs a new
-     `eval_truss.py --refine-aim K` option. A trained refiner, a finisher policy for the last few cm, needs a go
-     (`--finisher` exists; the 2026-11-17 one played 100 actions blind and never cut in 17-22 of 32 scenes).
-   - **Blend: average the weights of several checkpoints of the same run** (`sim/scripts/blend_checkpoints.py`).
-     Try 15k+20k and 10k+15k+20k (v7's 10k scored 52, 15k 22, 20k 62). On v6b64 the 15k-25k blend scored 53 against
-     20k's 57, but it came closest to the stalk (median 5.6 mm). Blending overlapping plans instead (ACT's averaging
-     at 0.01) scored 63, no gain. One stronger setting (0.1) is enough to close that question.
-   - **Inference delay: the real arm acts on a picture that is already old.** Add `eval_truss.py --inference-delay
-     D`:
-     - the next plan is asked for when D actions of the current one are left;
-     - the arm plays those D actions while the policy thinks;
-     - the new plan starts at its own D-th action, because its first D were meant for frames that have already
-       passed. At the start of a scene the arm waits D frames.
+**Status, 2 Dec 14:10** (K7 gave the go for items 1-4 that day): item 0 done (below). Item 1 trains since 14:00 as
+`act_teacher_v7nobackoff_s5b64`, its readout written down beforehand (`outputs/notes/2026-12-02_v8_step1/README.md`).
+Item 2's code is in (`eval_truss.py --wait-mm --slide-unless-blocked --record-like`) and a 25-rescue trial part is
+recording; the full round (300 rescues) follows it. Item 3's script is ready (`sim/scripts/cooldown_laptop.sh`) and runs
+after item 1. Item 4 (the camera, on paper) starts now.
 
-     Try D = 0, 3 and 10 frames (0, 100 and 333 ms) at 90 actions per plan, so that 90 + D fits in the 100 planned.
-     This is not meant to gain anything in the simulator. It measures how much margin the real arm needs: if 3
-     frames already cost points, the real arm will need a fix (training on delayed pictures, or real-time chunking).
+0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
+   like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
+   heldout_v5, then the best one on heldout_v7. New code: `eval_truss.py --inference-delay D` and `--refine-aim K
+   --refine-mode keep|no-later` (`sim/plan_exec.py`; off = exactly the old play, checked against lerobot's own code).
+   Logs and tools: `outputs/notes/2026-12-02_v8_step0/`.
 
-   Then combine the settings that help (for example a blend plus the refiner) in one more test. A setting counts
-   only if it gains on both lists, scene by scene against v7 20k. Logs go in `outputs/notes/2026-12-02_v8_step0/`,
-   not `outputs/eval`, so the training tables stay clean.
+   | Setting (v7 20k unless named) | heldout_v5 | Scene by scene against v7 20k: both / only it / only v7 / neither | p |
+   |---|---|---|---|
+   | as tested so far: 100 planned actions per plan | **62** (rerun 60) | | |
+   | 75 per plan | 61 | 47 / 14 / 15 / 24 | 1.00 |
+   | 50 per plan | 61 | 46 / 15 / 16 / 23 | 1.00 |
+   | refiner, close kept as planned | 63 | 48 / 15 / 14 / 23 | 1.00 |
+   | refiner, close never later | 64 | 47 / 17 / 15 / 21 | 0.86 |
+   | ... the same on heldout_v7 (v7 20k there: 60) | **51** | 39 / 12 / 21 / 28 | 0.16 |
+   | blend of 15k + 20k | 49 | 41 / 8 / 21 / 30 | **0.02** |
+   | blend of 10k + 15k + 20k | 57 | 48 / 9 / 14 / 29 | 0.40 |
+   | 90 per plan, no delay (the base for the two below) | 58 | 51 / 7 / 11 / 31 | 0.48 |
+   | delay 3 frames (100 ms) | 58 | against no delay: 56 / 2 / 2 / 40 | 1.00 |
+   | delay 10 frames (333 ms) | 57 | against no delay: 53 / 4 / 5 / 38 | 1.00 |
+
+   - **Fewer actions per plan swap one failure for the other.** At 50: cut and lost at once 12 -> 7, closed beside the
+     stalk 17 -> 22 (all 22 closed; none hesitates as at 25). The total stays, as at 25 (50/100). The close follows
+     the plan's clock, whatever the clock.
+   - **The refiner** (once a plan holds the close, plan again every 10 frames and let only the arm follow; the jaw
+     keeps the close time or may close earlier) really ran: it switched on in all 100 scenes, a median 4 new plans
+     before each close, and the close came when first planned in 135 of 139. Over both lists, the half by the crate
+     gained (21 scenes only it solves against 11, p 0.11) and the near half lost (8 against 25, p 0.005); in all
+     115/200 against v7's 122. In the near half the first aim was usually right and the new plans made more closes
+     beside the stalk (never cut 29 against 20 on heldout_v7). **A refiner only for targets by the crate** is the
+     obvious next idea; both lists helped find it, so it needs a fresh test list to be judged.
+   - **Blends make it worse:** averaging in 15k (22/100 on its own) pulls 20k down. On v6b64 the 15k-25k blend lost too
+     (53 against 57). Averaging weights belongs in a cool-down with a falling learning rate (item 3).
+   - **A real-arm delay of 100 ms costs nothing** (the same answer in 96 of 100 scenes). At 333 ms the successes hold
+     (57) but more fruit gets knocked off (12 scenes against 5): keep the real arm's delay near 100 ms.
+   - ACT's averaging of overlapping plans at 0.1 (one more setting to close that question) runs later, beside the step 1
+     training. No combination was tested: no setting gained on both lists, so there was nothing to combine.
 1. **Test whether the back-off rescues hurt: retrain on v7 without them.** Take the 211 rescues that begin by backing
    off out of v7: 1,998 → 1,787 episodes. Keep the 80 slide-ins and the 9 re-plans. Each part's eval log names
    every recorded rescue's start in recording order, and merge_parts.py's order maps them to episode numbers. Train at 320x240 on the laptop
