@@ -34,10 +34,10 @@
   inference delay like the real arm's. None gains on both test lists. Playing fewer actions per plan only swaps one
   failure at the close for the other. The refiner helps by the crate but costs more in the near half. Blends make it
   worse. A real-arm delay of 100 ms costs nothing; at 333 ms more fruit gets knocked off.
-- **v8 step 1 (run 2 Dec): without the 211 back-off rescues the hesitation is gone, but success is not shown to
-  change.** Planning every 25 frames, the jaw never closes in 2 of 100 scenes (v7: 21). At 100 per plan it scores
-  116 of 200 against v7's 122 (p 0.55). It closes beside the stalk more often (59 scenes against 37) and loses the
-  truss at the cut less often (9 against 23).
+- **v8 step 1 (run 2 Dec): the 211 back-off rescues are what made planning every 25 frames worse.** Without them the
+  jaw never closes in 6 of 200 scenes at 25 per plan (v7: 45), and the policy scores 113 of 200 there against v7's 94
+  (p 0.05). At 100 per plan, where v7 does not hesitate, nothing changes: 116 against v7's 122 (p 0.55). So the
+  policy without them scores the same at either interval, and no policy beats v7 at 100 per plan.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -215,7 +215,7 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
 **Status, 2 Dec 22:00** (K7 gave the go for items 1-4 that day): item 0 done, no gain. Item 1 done: the hesitation
-is gone, success is not shown to change (below). Item 2: the trial is recorded and checked (below); the full round
+is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded and checked (below); the full round
 records tonight as designed, every part separately named and nothing merged. Three questions are open for K7: keep
 the 211 rescues or not, plan every 25 or every 100, smooth the teacher's takeover first or not. Item 3 starts
 tonight from v7 20k (116 against 122 is a tie, and a tie goes to v7); its readout is written down beforehand
@@ -273,12 +273,18 @@ tonight from v7 20k (116 against 122 is a tie, and a tie goes to v7); its readou
    | heldout_v7, 100 per plan | 55 | 60 | 41 / 14 / 19 / 26 | 0.49 |
    | **both lists, 100 per plan** | **116** | **122** | 84 / 32 / 38 / 46 | **0.55** |
    | heldout_v5, 25 per plan | 57 | 50 | 33 / 24 / 17 / 26 | 0.35 |
+   | heldout_v7, 25 per plan | 56 | 44 | 29 / 27 / 15 / 29 | 0.09 |
+   | **both lists, 25 per plan** | **113** | **94** | 62 / 51 / 32 / 55 | **0.05** |
 
-   - **The hesitation is gone.** At 25 per plan the jaw never closes in 2 of 100 scenes (v7: 21, v6b64: 12); by the
-     strict trace rule 0 (v7: 16). So the back-off rescues did cause it.
-   - **Success is not shown to change:** 116 against 122 of 200 at 100 per plan, 57 against 50 at 25 on one list
-     (the second list at 25 is running). Neither outcome written down beforehand fits: the hesitation fell and
-     success did not rise.
+   - **The hesitation is gone.** At 25 per plan the jaw never closes in 6 of 200 scenes (v7: 45; v6b64 on
+     heldout_v5: 12 of 100); by the strict trace rule 4 (v7: 33). So the back-off rescues did cause it.
+   - **At 25 per plan success rises with it:** 113 against 94 of 200 (p 0.05). The gain is all in the near half
+     (77 of 110 against 55); by the crate it is 36 of 90 against 39.
+   - **At 100 per plan success is not shown to change:** 116 against 122 of 200. v7 does not hesitate there (0 of
+     200 never close), so there was nothing to remove.
+   - Put together: without the 211 rescues the policy scores the same whether it plans every 25 or every 100 (113
+     and 116), while v7 loses 28 scenes at 25 (122 to 94). The outcome written down beforehand ("never-closed falls
+     and success rises: the data was the problem") holds at 25 per plan only.
    - Described after the fact, not tested: at 100 per plan it closes beside the stalk more often (59 scenes against
      37) and loses the truss at the cut less often (9 against 23). In 28 of its 59 closes beside the stalk, the
      stalk was more than 6 mm short of the blade (v7: 2 of 37).
