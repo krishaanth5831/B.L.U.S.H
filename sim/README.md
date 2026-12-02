@@ -189,6 +189,13 @@ scenes come, not balanced like the dataset: 13 of the 20 targets hang in the fir
 scenes from seeds 9970000-9970063 and 9975000-9975060 (never recorded, tuned on or gated on) that a clean teacher-v5
 dry run with `--retries 6` solved (100 of 125 tried), as scenes come: `generate_truss.py --teacher --no-dr --no-yolo
 --dry --noise-share 0 --retries 6 --seed-start 9970000 --episodes 50 --max-attempts 400` (and 9975000).
+`heldout_v7.jsonl` (2026-12-01, K7: "also test on 100 new episodes"): 100 more scenes, from seeds 9990000-9990061
+and 9995000-9995063. Nothing was recorded, tuned, gated or tested there before (`heldout_v5b.jsonl`, the earlier
+fresh list, is 9980000/9985000). They were picked the same way, by a clean teacher dry run (100 of 126 tried), with
+the world and rigs spelled out, since the code's default world has been crate30 since 2026-11-24:
+`generate_truss.py --teacher --no-dr --no-yolo --dry --noise-share 0 --retries 6 --world crate23 --rig trio
+--layout-rig base --seed-start 9990000 --episodes 50 --max-attempts 400` (and 9995000). The scenes are as they came:
+59 targets sit in the near half of the row (x < 300 mm), against heldout_v5's 51, so compare scores per half.
 `--holds 5` adds nothing-ready scenes, where the arm must stay home; they're reported apart.
 
 ACT on dataset v5 (2026-11-19, K7's go): `sim/scripts/train_and_test.sh act_teacher_v5 krish5831/blush_sim_teacher_v5`
