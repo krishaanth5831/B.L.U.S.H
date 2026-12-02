@@ -111,6 +111,7 @@ from cameras import CAM_IN_MODEL, RIG_FIXED  # noqa: E402
 import picture_store  # noqa: E402
 import plan_exec  # noqa: E402
 import rescue  # noqa: E402
+import rrt  # noqa: E402
 import truss_ik  # noqa: E402
 import truss_expert as tx  # noqa: E402
 import truss_scene as ts  # noqa: E402
@@ -366,6 +367,34 @@ def resync_leg(T, state_norm, name):
     return g.name
 
 
+SLIDE_CHECK_POINTS = 8    # --slide-unless-blocked: way-points along the rest of the slide_in leg (guess, unverified;
+#                           each segment is still checked in rrt.Checker's own small steps)
+
+
+def slide_clear(T, state_norm, target):
+    """--slide-unless-blocked (v8 DAgger round, K7 2026-12-02): can the teacher slide in from where the policy left the
+    arm? Every pose on the way, from the arm's pose onto the slide_in leg (its nearest point, where resync_leg puts
+    the teacher) and along the rest of the leg, in rrt.STEP steps, is checked with the teacher's own planning check
+    (T.chk with its clearances T.kw: the rig and the plant, the neighbours' and the target's own fruit, the arm
+    itself). Blocked = something NEW: what the arm already touches where it stands is allowed (it is there; the
+    planner's model also flagged a pose the physics holds, "self: upper_arm / wrist_camera_mount"), and so is the
+    target's own peduncle, which the jaw must reach to cut. ⚠️ Without those two the smoke test of 2026-12-02 blocked
+    8 of 9 rescues (7 on the target's own peduncle). Returns (True, None) or (False, what blocked)."""
+    g = T.legs[[x.name for x in T.legs].index("slide_in")]
+    q = np.asarray(state_norm, float)[:5]
+    rad = lambda qn: T.fm.norm_to_rad(np.r_[np.asarray(qn, float)[:5], 0.0])[:5]   # noqa: E731
+    allowed = set(T.chk.hits(rad(q), **T.kw)) | {f"{target}_peduncle"}
+    s0 = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+    pts = [rad(q)] + [rad(g.point(s)) for s in np.linspace(s0, g.L, SLIDE_CHECK_POINTS)]
+    for qa, qb in zip(pts[:-1], pts[1:]):
+        n = max(2, int(np.ceil(np.abs(qb - qa).max() / rrt.STEP)) + 1)
+        for u in np.linspace(0.0, 1.0, n)[1:]:
+            new = set(T.chk.hits(qa + (qb - qa) * u, **T.kw)) - allowed
+            if new:
+                return False, "the slide: " + ", ".join(sorted(new))[:100]
+    return True, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("policy", type=pathlib.Path, help="a checkpoint's pretrained_model folder")
@@ -481,6 +510,23 @@ def main():
                          "the teacher slides on from there (jaw open, lines up, closes) instead of TrussTeacher.rejoin's "
                          "back-out to the standoff. DAgger trial 2026-11-29: half the stuck hand-overs were an open jaw "
                          "hovering 2-3 cm short, a normal approach picture whose label elsewhere is 'go in'")
+    # v8 DAgger round (K7 2026-12-02: "record the dagger round"; report "Where v7 fails and the v8 plan", item 2)
+    ap.add_argument("--wait-mm", type=float, default=None,
+                    help="--trigger failing: also take over when the jaw's cut point stays within this many mm of the "
+                         "cut point for --wait-s seconds without a close started (rescue.Gate's 'waited' rule)")
+    ap.add_argument("--wait-s", type=float, default=2.0,
+                    help="--wait-mm's time (guess 2.0, to be checked with --teacher-drives: rescue rows log the "
+                         "longest wait as wait_near_max_s)")
+    ap.add_argument("--slide-unless-blocked", action="store_true",
+                    help="with --slide-on-mm: within that many mm of the stalk (before the cut) the teacher ALWAYS "
+                         "slides in when slide_clear() finds the way free (contact with the target is allowed); when "
+                         "it is blocked the scene is abandoned (not recorded) instead of the back-off rejoin, so no "
+                         "rescue begins by backing off near the stalk (v7's round: 211 of 300 did)")
+    ap.add_argument("--record-like", default=None, metavar="REPO_ID",
+                    help="--record: check and store the recording like this local dataset (its features and picture "
+                         "storage) instead of the checkpoint's own: a policy trained on a shrunk dataset (v7_s5, "
+                         "320x240) records full size like dataset v6 (krish5831/blush_sim_teacher_v6, 640x480); shrink "
+                         "the parts afterwards with scripts/downsample_dataset.py")
     ap.add_argument("--teacher-lineup", action="store_true",
                     help="the teacher closes only once the stalk is lined up in the jaw (truss_teacher.V7_ALIGN), as "
                          "dataset v7's teacher does")
@@ -562,6 +608,12 @@ def main():
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
     if a.pre_close_mm is not None and a.trigger != "failing":
         sys.exit("--pre-close-mm belongs to --trigger failing (--hybrid --rejoin)")
+    if (a.wait_mm is not None or a.slide_unless_blocked) and a.trigger != "failing":
+        sys.exit("--wait-mm / --slide-unless-blocked belong to --trigger failing (--hybrid --rejoin)")
+    if a.slide_unless_blocked and a.slide_on_mm is None:
+        sys.exit("--slide-unless-blocked needs --slide-on-mm (how near the stalk it slides in)")
+    if a.record_like is not None and not a.record:
+        sys.exit("--record-like belongs to --record")
     if a.teacher_lineup:
         tt.V7_ALIGN = True
     if a.trigger in ("cut", "crate") and not a.hybrid:
@@ -821,17 +873,24 @@ def main():
             aggregate_pipeline_dataset_features(pipeline=rop, initial_features=create_initial_features(
                 observation=robot.observation_features), use_videos=True))
         rfeat[OBS_ENV_STATE] = {"dtype": "float32", "shape": [len(ttg.ENV_NAMES)], "names": ttg.ENV_NAMES}
-        same = lambda k, v: (v["dtype"], list(v["shape"])) == (features[k]["dtype"], list(features[k]["shape"]))  # noqa: E731
-        diff = [k for k, v in rfeat.items() if k not in features or not same(k, v)]
+        # --record-like: check and store like another local dataset (a shrunk policy recording full size)
+        r_feats, r_gated, r_store, r_name = features, gated, store_cfg, train_ds
+        if a.record_like is not None:
+            r_meta = LeRobotDatasetMetadata(a.record_like, root=HF_LEROBOT_HOME / a.record_like)
+            r_feats, r_name = r_meta.features, a.record_like
+            r_gated = picture_store.stored_with_gate(r_meta.root, r_feats)
+            r_store = picture_store.encoder_of(r_feats) if r_gated else None
+        same = lambda k, v: (v["dtype"], list(v["shape"])) == (r_feats[k]["dtype"], list(r_feats[k]["shape"]))  # noqa: E731
+        diff = [k for k, v in rfeat.items() if k not in r_feats or not same(k, v)]
         if diff:
             robot.disconnect()
-            sys.exit(f"⚠️ --record: features {diff} differ from {train_ds}'s (nothing was written)")
+            sys.exit(f"⚠️ --record: features {diff} differ from {r_name}'s (nothing was written)")
         # stored as the checkpoint's dataset is (the two get merged): its frame-independent setting with a picture
         # gate, or AV1 as before for a dataset from before picture_store.py
         ds = LeRobotDataset.create(a.record, expert.FPS, root=HF_LEROBOT_HOME / a.record, robot_type=robot.name,
                                    features=rfeat, use_videos=True, image_writer_threads=4,
-                                   rgb_encoder=store_cfg if gated else RGBEncoderConfig(vcodec="libsvtav1"))
-        rec_gate = picture_store.Gate(plan_cams, cfg=store_cfg) if gated else None
+                                   rgb_encoder=r_store if r_gated else RGBEncoderConfig(vcodec="libsvtav1"))
+        rec_gate = picture_store.Gate(plan_cams, cfg=r_store) if r_gated else None
         rec_obs_feats = {k: v for k, v in ds.features.items() if k != OBS_ENV_STATE}
         print(f"recording the teacher's finish into {HF_LEROBOT_HOME / a.record}", flush=True)
     out_dir = a.log_dir if a.log_dir is not None else HERE.parent / "outputs" / "eval"
@@ -907,7 +966,8 @@ def main():
             aim_best_d, grip_open = np.inf, False
             frames, cc, n_clip = 0, CleanCut(), 0
             watch = gt.Watch(robot)
-            gate = rescue.Gate(robot, k, T, watch) if a.trigger == "failing" else None
+            gate = (rescue.Gate(robot, k, T, watch, wait=None if a.wait_mm is None else (a.wait_mm, a.wait_s))
+                    if a.trigger == "failing" else None)
             why_fail, t_fail, false_alarm, where_hand = None, None, None, None
             pc_open, pre_close, abandoned = False, None, None        # --pre-close-mm / --abandon-unkeepable
             t0, t_crate, gave_up = robot.d.time, None, False
@@ -1068,7 +1128,8 @@ def main():
                                 why = f"pre-close: closing with the stalk {-og[2]:.1f} mm short in the jaw"
                     if why is None:
                         why = gate.step(robot.d.time - t0,
-                                        robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip)
+                                        robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip,
+                                        jaw_cmd=float(cmd["gripper.pos"]))
                     if why is not None and a.teacher_drives:
                         false_alarm = dict(why=why, t=round(robot.d.time - t0, 2))   # logged, nothing switches
                         print(f"  ⚠️ the gate would have fired on the teacher at {false_alarm['t']} s: {why}",
@@ -1089,7 +1150,16 @@ def main():
                             abandoned = why                  # no rescue: the judge would reject it
                             print(f"  ✋ no rescue at {t_fail} s ({why})", flush=True)
                             break
-                        if pre_close is not None:            # the policy is closing short: slide on, jaw open
+                        # --slide-unless-blocked: near the stalk the rescue slides in or there is none (no back-off)
+                        near_slide = (a.slide_unless_blocked and pre_close is None and robot.cutters[k].cut_t is None
+                                      and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm)
+                        if near_slide:
+                            clear_, blocked_ = slide_clear(T, st_norm, t_info["name"])
+                            if not clear_:
+                                abandoned = f"blocked: {blocked_} ({why})"
+                                print(f"  ✋ no rescue at {t_fail} s ({abandoned})", flush=True)
+                                break
+                        if pre_close is not None or near_slide:   # closing short / near and clear: slide on, jaw open
                             T.reset()
                             leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
                         elif (robot.cutters[k].cut_t is None and a.slide_on_mm is not None
@@ -1173,7 +1243,8 @@ def main():
                            plan_drop_s=None if gate.plan_drop_s is None else round(gate.plan_drop_s, 2),
                            cut_t=None if gate.t_cut is None else round(gate.t_cut, 2),
                            rescue_kind=None if why_fail is None else why_fail.split(":")[0],
-                           pre_close_off_grip_mm=pre_close, abandoned=abandoned)
+                           pre_close_off_grip_mm=pre_close, abandoned=abandoned,
+                           wait_near_max_s=None if gate.wait is None else round(gate.near_max_s, 2))
             if ds is not None:
                 # ⚠️ judge's fruit-off message names legs by T.phases, which restart at the hand-over: the leg named
                 # can be wrong there; the verdict isn't
@@ -1303,7 +1374,9 @@ def main():
                 resc = [r for r in results if r.get("rescued")]
                 summary.update(rescued=len(resc), rescued_ok=sum(r["success"] for r in resc),
                                on_its_own=len(alone_ok), on_its_own_ok=sum(r["success"] for r in alone_ok),
-                               false_alarms=sum(r.get("false_alarm") is not None for r in results))
+                               false_alarms=sum(r.get("false_alarm") is not None for r in results),
+                               abandoned=sum(bool(r.get("abandoned")) for r in results),
+                               blocked=sum(str(r.get("abandoned") or "").startswith("blocked") for r in results))
             log.write(json.dumps(summary) + "\n")
             held = f"; holds {summary['holds_ok']}/{len(holds)}" if holds else ""
             if "rescued" in summary:

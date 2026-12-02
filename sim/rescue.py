@@ -13,6 +13,11 @@ Failing means one of (checked in this order, every frame):
             harder than gt.STRAIN_HARD_N, or a
             servo sat stalled at its force limit gt.STRAIN_STALL_FRAMES frames in a row (pressing on something)
   stuck     before the cut: for PROGRESS_S the jaw got no PROGRESS_M closer to where the cut point hangs now
+  waited    (only with Gate(wait=(mm, s)), v8 DAgger round, K7 2026-12-02 "record the dagger round"): before the
+            cut, the jaw's cut point stayed within mm of where the cut point hangs now for more than s seconds
+            while the jaw command never fell below WAIT_CLOSE_CMD (no close started). The v7 20k failure analysis:
+            planning every 25 frames, 21 of 100 scenes never closed: 12 parked ~2 cm short, 5 sat with the stalk in
+            the cutting zone 3-34 s; "stuck" misses a jaw that creeps 5 mm closer now and then.
   late      not cut LATE_X x + LATE_PAD_S after the teacher's own plan would have cut, or (after the cut) not in the
             crate that long after its plan's drop (the plan's times are estimated from its legs, plan_times)
 Not rescued: a wrong truss cut or fruit off (already failed, nothing to save), a truss dropped outside the crate.
@@ -42,6 +47,7 @@ import truss_scene as ts
 PROGRESS_M = 0.005        # "closer" means at least this much nearer than the best so far (guess, unverified)
 PROGRESS_S = 4.0          # no progress for this long = stuck (guess; never fired on the teacher before the cut, 20/20)
 HARM_NEIGHBOUR_M = gt.NEIGHBOUR_MOVE_M   # 15 mm, the data filter's limit (the teacher itself reaches 10 mm)
+WAIT_CLOSE_CMD = 20.0     # "waited": a jaw command below this = a close started (eval_truss.PRE_CLOSE_CMD, Day 1 traces)
 LATE_X, LATE_PAD_S = 1.5, 5.0   # late = 1.5 x the plan's time + 5 s (guess; the policies' successes ran on the
 #                                 teacher's schedule: crate at 12-14 s, teacher_s ~15 s, 2026-11-15)
 
@@ -87,15 +93,18 @@ def truss_where(robot, k, jaw_pt):
 
 
 class Gate:
-    def __init__(self, robot, k, T, watch):
+    def __init__(self, robot, k, T, watch, wait=None):
+        """wait: (mm, s) switches the "waited" rule on (see the top of the file); None = the rules as before."""
         self.robot, self.k, self.watch = robot, k, watch
         self.plan_cut_s, self.plan_drop_s = plan_times(T)
         self.best, self.t_best = np.inf, 0.0
         self.t_cut = None
+        self.wait, self.t_near, self.near_max_s = wait, None, 0.0   # near_max_s: the longest wait so far (logged)
 
-    def step(self, t, jaw_pt):
-        """t: seconds since the scene started; jaw_pt: the jaw's cut point (world). Returns why it is failing, or
-        None while it is on track. Call once per frame, after watch.step()."""
+    def step(self, t, jaw_pt, jaw_cmd=None):
+        """t: seconds since the scene started; jaw_pt: the jaw's cut point (world); jaw_cmd: the gripper command sent
+        this frame (the "waited" rule only). Returns why it is failing, or None while it is on track. Call once per
+        frame, after watch.step()."""
         r, w = self.robot, self.watch
         if self.t_cut is None and r.cutters[self.k].cut_t is not None:
             self.t_cut = t
@@ -112,6 +121,15 @@ class Gate:
             return f"harm: a servo stalled at its limit {w.sat_run} frames"
         p_now, _ = ts.cut_target_now(r.info["trusses"][self.k], r.d, r.m, r.cut_u)
         dist = float(np.linalg.norm(jaw_pt - p_now))
+        if self.wait is not None:
+            if dist * 1000 <= self.wait[0] and not (jaw_cmd is not None and jaw_cmd < WAIT_CLOSE_CMD):
+                self.t_near = t if self.t_near is None else self.t_near
+                self.near_max_s = max(self.near_max_s, t - self.t_near)
+                if t - self.t_near > self.wait[1]:
+                    return (f"waited: the jaw stayed within {self.wait[0]:.0f} mm of the cut point for "
+                            f"{t - self.t_near:.1f} s without closing ({dist * 1000:.0f} mm)")
+            else:
+                self.t_near = None
         if dist < self.best - PROGRESS_M:
             self.best, self.t_best = dist, t
         elif t - self.t_best > PROGRESS_S:
