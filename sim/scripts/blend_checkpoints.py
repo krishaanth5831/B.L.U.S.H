@@ -33,7 +33,11 @@ def main():
         ref = load_file(mid / name)
         for p in src:
             other = load_file(p / name)
-            assert ref.keys() == other.keys() and all(torch.equal(ref[k], other[k]) for k in ref), (p, name)
+            # ⚠️ compare the values, not the tensor shapes: act_teacher_v7s5b64's 020000 (saved before the 2026-12-01
+            # resume) stores 56 count / index entries as shape (1,) or (1, 1, 1), 030000 and 040000 (saved after it)
+            # as shape (); every value is the same, and the action un-normaliser is byte-identical
+            assert ref.keys() == other.keys() and all(torch.equal(ref[k].reshape(-1), other[k].reshape(-1))
+                                                      for k in ref), (p, name)
     sds = [load_file(p / "model.safetensors") for p in src]
     keys = sds[0].keys()
     assert all(sd.keys() == keys for sd in sds)
