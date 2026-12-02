@@ -28,13 +28,19 @@ UPDATES=${3:-20000}; SCALE=${4:-}; FROM=${5:-10000}
 ACCUM=${ACCUM:-2}                    # 2 x 32 = v6b64's 64 per update (see the header)
 BATCH=${BATCH:-32}                   # the largest that fits at 320x240 (measured 2026-11-30)
 WORKERS=${WORKERS:-4}                # 4 kept the GPU fed at 320x240 (data_s 0.003, 2026-11-30 benchmark)
-# ⚠️ lerobot keeps up to 100 open video decoders per data worker (video_utils.py, LEROBOT_VIDEO_DECODER_CACHE_SIZE;
-# pin 5aa74557). With 4 workers on v7_s5 that outgrew MemoryMax 12G: act_teacher_v7s5b64 was killed at loop step 28,456
-# (2026-12-01 08:32). Resumed from loop 020000 with 50 (--resume=true --config_path=<ckpt>/pretrained_model/
-# train_config.json, same data order) and it ran to the end without trouble.
-# ⚠️ 50 is not enough either: act_teacher_v7nobackoff_s5b64 (v8 step 1, 1,787 episodes) was killed at loop step 25,244
-# (2026-12-02 17:40, anon 11.6 GB of the 12G at 17:16; each worker ~2.6 GB). Resumed from 020000 with 20. Random
-# frames from ~5,400 videos almost never hit a 50-decoder cache anyway (a guess from the counts, unmeasured).
+# ⚠️ MEMORY GROWS ALL RUN LONG: plan a resume every ~20k loop steps. The training's memory (cgroup memory.stat
+# anon) keeps rising, and the size of lerobot's video decoder cache (LEROBOT_VIDEO_DECODER_CACHE_SIZE, decoders kept
+# open per data worker; video_utils.py, pin 5aa74557; lerobot's default 100) shows no effect on that:
+#   100 decoders: act_teacher_v7s5b64 killed by MemoryMax 12G at loop step 28,456 (2026-12-01 08:32)
+#    50 decoders: act_teacher_v7nobackoff_s5b64 killed at loop step 25,244 (2026-12-02 17:40)
+#    20 decoders: its resume: 7.46 GB at loop 26,537 -> 8.84 GB at 30,700 (2026-12-02 18:45-19:18) = 0.33 MB per
+#                 loop step; from the ~5 GB that line starts at, 12G is reached after ~23k loop steps
+# So one process lasts 23-28k loop steps under 12G and a 40k run needs a resume from a checkpoint on the way
+# (--resume=true --config_path=<ckpt>/pretrained_model/train_config.json: same data order, optimizer and step). Both
+# runs above were resumed from 020000 after the kill; the second again from 030000 by hand before it got there
+# (outputs/notes/2026-12-02_v8_step1/restart_from_030000.sh). Cause not found (2026-12-02): at 19:18 the 4 data
+# workers held ~2.2 GB each with ~50 threads each, the main process 3.4 GB. 20 stays the default: it was not shown
+# to cost speed (1.97 loop steps/s, as with 50).
 DECODERS=${DECODERS:-20}
 # EXTRA: more lerobot-train arguments, each word quoted for the unit's bash -c (v8 step 1, 2026-12-02:
 #   EXTRA="--dataset.exclude_episodes=[...]" from sim/scripts/v7_backoff_rescues.py). WATCH=0: no test unit (dry runs).

@@ -8,7 +8,7 @@
 #       outputs/train/act_teacher_x/checkpoints/040000/pretrained_model krish5831/blush_sim_teacher_v7_s5 5000
 # One systemd user unit, blush-<run>; log outputs/train_<run>.log; no test unit (test checkpoints/*/pretrained_model_ema
 # with eval_truss.py). The rest of train_laptop.sh's recipe, unchanged: batch 2 x 32 = 64 per update, full precision,
-# picture augmentation on, weight decay 1e-4, gradient clip 10, seed 1000, 50 video decoders per data worker.
+# picture augmentation on, weight decay 1e-4, gradient clip 10, seed 1000, 20 video decoders per data worker.
 # ⚠️ lerobot's policy preset replaces any --scheduler with ACT's (none) unless --use_policy_training_preset=false
 #   (configs/train.py validate), so the optimizer is spelled out: AdamW 3e-5 on every weight (lerobot then puts all
 #   weights in one group; the recipe gives the backbone 3e-5 too), weight decay 1e-4 (AdamWConfig's default is 1e-2),
@@ -23,8 +23,9 @@
 set -euo pipefail
 RUN=${1:?run name}; FROM=${2:?the pretrained_model folder to start from}; DS=${3:?dataset repo id}
 UPDATES=${4:-5000}
-ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}; DECODERS=${DECODERS:-20}   # train_laptop.sh's (50 -> 20
-#                                                                   after step 1's OOM at loop 25,244, 2026-12-02)
+ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}; DECODERS=${DECODERS:-20}   # train_laptop.sh's
+# ⚠️ Memory grows ~0.33 MB per loop step whatever DECODERS is (train_laptop.sh's header): the default 5,000 updates
+# = 10k loop steps add ~3.3 GB to a fresh process's ~5 GB, inside MemoryMax 12G. Above ~20k loop steps: resume.
 STEPS=$((UPDATES * ACCUM))
 DECAY=${DECAY:-$STEPS}               # scheduler steps until the rate is 0: one per loop step (see the header)
 SAVE=${SAVE:-$((1000 * ACCUM))}      # a checkpoint (live + EMA) every 1k updates
