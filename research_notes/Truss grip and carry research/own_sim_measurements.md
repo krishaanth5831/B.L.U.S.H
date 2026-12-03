@@ -1645,3 +1645,63 @@ and the v8 plan", item 0. No training, policy-only tests, the baselines' flags, 
 - **Blend tool fix (dev 83e9bfa):** 020000 of v7s5b64 (saved before the 12-01 resume) stores 56 count entries as shape
   (1,), 030000/040000 as (); `blend_checkpoints.py` now compares the values.
 - ACT averaging at 0.1 not run yet (moved beside the step 1 training); no combination tested (nothing helped).
+
+## 37. v8 steps 1, 3 and 4, and the DAgger round (2026-12-02 to 12-03; owner: "retrain the v8 step 1. record the dagger round. do cool down with weight averaging. start v8 step 4 after step 0 is done.")
+
+Report: "Where v7 fails and the v8 plan", items 1-4. Raw notes: `outputs/notes/2026-12-02_v8_step1/`, `_v8_step3/`,
+`_v8_step4/`, `_v8_dagger/`. Policy-only tests with the baselines' flags unless a line says otherwise; pairs are scene
+by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
+
+- **Step 1, v7 without the 211 back-off rescues** (`act_teacher_v7nobackoff_s5b64`: 1,787 episodes, v7s5b64's recipe,
+  20k updates; `sim/v7_backoff_rescues.json`). Watcher on heldout_v5: 10k 49, 15k 42, 20k 61.
+  - 100 actions per plan: heldout_v5 61 against 62 (43/18/19/20, p 1.00), heldout_v7 55 against 60 (41/14/19/26,
+    p 0.49), both 116 against 122 of 200 (84/32/38/46, p 0.55). Closed beside the stalk 59 against 37, lost at the
+    cut 9 against 23.
+  - 25 per plan: heldout_v5 57 against 50 (p 0.35), heldout_v7 56 against 44 (p 0.09), both 113 against 94
+    (62/51/32/55, p 0.05). Never closed 6 against 45 of 200. The gain is in the near half (77/110 against 55).
+  - Read: the 211 rescues caused the hesitation and v7's loss at 25 per plan. Without them the policy scores the
+    same at 25 and at 100 (113, 116). Nothing beats v7 at 100 per plan (122).
+- **Training memory (dev 16816e7).** lerobot keeps one open video decoder per file per data worker; a cache smaller
+  than the dataset's file count grew about 0.33 MB per loop step until the 12 GB cap. `train_laptop.sh` and
+  `cooldown_laptop.sh` now size it to the files + 4 (200 per worker for v7_s5). The cool-down ran 1 h 25 min at
+  6.86-6.91 GB.
+- **Step 3, cool-down with weight averaging** (`sim/scripts/cooldown_laptop.sh`; `act_teacher_v7s5b64_cool`: v7 20k
+  + 5k updates, rate 3e-5 to 0 on a cosine, lerobot's EMA). ⚠️ lerobot's scheduler steps once per loop step, not per
+  update: the decay length is the loop steps. One candidate fixed before the run, the final averaged weights:
+  heldout_v5 55 against 62 (38/17/24/21, p 0.35), heldout_v7 61 against 60 (46/15/14/25, p 1.00), both 116 against
+  122 (84/32/38/46, p 0.55). No gain shown.
+- **Step 4, a third lens, on paper only** (`whatif/camera_score.py`, nothing rendered or trained). Best spot
+  g_0.32_-0.05_0.42 (5 cm behind rail R0 beside the arm, 42 cm up): a 3D fix at the start for 98 % of targets by the
+  crate (72 % today), 3D error 4.8 mm (6.5); it does not see the cut better (stalk + blade in view at the cut 89 %,
+  as today). Plants within 4 cm of it in 4 of 120 episodes (today's upright 3). The gain is unknown; a re-render
+  and retrain is the owner's call.
+- **Step 2, the DAgger trial** (dev 639cb16: `--wait-mm 30 --wait-s 2 --slide-unless-blocked`; v7 20k at 25 per
+  plan; a recording run with the teacher standing by, not a policy test). 104 seeds drawn, 24 without a teacher
+  plan, 80 played: the policy finished 20 alone, 12 had no rescue (9 of them: a neighbour had already swung), 48 takeovers
+  (waited near the stalk 36, stuck 10, harm 2), 25 kept (all slide-ins), 7 frozen until the scene's 45 s.
+- **⚠️ What a slide-in rescue does (replays with a per-frame trace; `pullback.py`, `at_handover.py`).** The teacher
+  starts its slide on the nearest point of its own path, not at the arm. Its first command is a median 5.5 norm
+  units from the arm (most 40.3) and the jaw moves a median 19 mm in one frame. In 10 of the 24 replayed kept
+  rescues that cut, the jaw-to-stalk distance first GROWS by 10 mm or more (4 by 20 mm or more, most 51 mm; the stalk
+  itself still in 9 of 10), furthest apart 0.07 s after the hand-over. ⚠️ A first check (`retreat.py`) measured
+  along the jaw-to-stalk line, which is sideways when the stalk stands beside the jaw, and found "no retreat": wrong.
+  In the recordings (`first_frame_jump.py`): first action against the state, median 7.4 for the trial's 25, 7.8
+  for v7's 80 slide-ins, 1.2 for v7's 211 back-offs, 1.6 for every other v7 episode.
+- **The frozen rescues.** 7 of the 9 old takeovers that start nearest the path's END froze, 1 of the other 29 (38
+  replays). With the sag integrator logged (`sag_check.py`, 5 of 7 froze again): in 4 it had taken the hand-over
+  offset for sag and holds 0.5-1.1 norm units against a look-ahead of 0.64-0.90 per frame, command = arm; its clamp
+  (6) is not needed for this. The fifth is an arm held by a contact.
+- **`--join-from-here`** (the slide leg re-cut to begin at the arm's pose, `Leg.trim_to`; default off; replays only,
+  NOTHING recorded with it). The same 38 scenes (13 failed + 25 kept of the trial), old against switch: frozen 8
+  against 1, cut 30 against 37, first command 5.5 against 0.1 norm units (most 40.3 against 0.7), largest one-frame
+  jaw move 19 against 2 mm, jaw first moves 10 mm or more away 16 of 30 against 12 of 37 (20 mm or more: 6 against
+  2). So the jump and 7 of 8 freezes go; a third still draw back 10 mm or more, smoothly (0.2 s). The freeze left
+  is an arm held by 4 contacts. ⚠️ Not measured: kept or not (replays do not record); its "way in is blocked"
+  answer (never occurred; the old check said it 0 times in 340 takeovers); any effect on a trained policy.
+- **The trial with step 1's policy** (the same 80 scenes): 34 takeovers against 48 (waited 15 against 36), 13 kept
+  against 25 (8 slide-ins, 5 back-offs by the standoff), 7 frozen in each. About three times the scenes for each
+  kept slide-in.
+- **The round** (v7 20k, the trial's command, parts p00-p11 of 25 kept, 640x480, each part its own dataset, nothing
+  merged): recording since 2026-12-03 00:18; the table is in `outputs/notes/2026-12-02_v8_dagger/README.md`.
+  ⚠️ Stuck takeovers 45-65 mm from the stalk lie outside `--slide-on-mm 40` and go back by the standoff: 3 of the 25
+  kept in p00 and 3 in p01 are such back-offs (named in each part's log by `handoff_leg`).
