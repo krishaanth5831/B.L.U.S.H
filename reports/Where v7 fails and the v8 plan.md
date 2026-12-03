@@ -44,8 +44,9 @@
   path, not where the arm stands (first command a median 6.5 joint units from the arm, 71 % of the 277 at 5 or
   more). In a replay of the trial's 25 kept rescues, about 4 in 10 first draw the jaw 1 cm or more away from the stalk.
   Two changed takeovers are written and replayed on 38 scenes, nothing recorded with either: both take out the
-  jump and the frozen rescues (8 → 1 → 0); the one that goes straight in also takes out the draw-back (18 → 10 →
-  0 of 38) and cut all 38. Whether their rescues pass the keep rules as often is being measured on replays; any
+  jump and the frozen rescues (8 → 1 → 0); the one that goes straight in also takes out the draw-back (the jaw
+  moving 1 cm or more away from a still stalk: 18 → 10 → 0 of 38; counting scenes where the stalk itself moved,
+  20 → 12 → 4) and cut all 38. Whether their rescues pass the keep rules as often is being measured on replays; any
   effect on a trained policy is not known.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
@@ -340,8 +341,8 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      cut, by 2 cm or more in 4 (most 5 cm), within the first two to four frames. The stalk itself stays still in 9
      of the 10. The reason is the teacher's path: it does not go straight to the stalk, it first goes back onto
      its planned approach line and comes in along that. In 5 of these 10 scenes the stalk was already within 5 mm
-     of the middle of the open jaw (in its closing direction). The pull-back was not needed on the 38 replayed
-     scenes: a takeover that goes straight in cut all 38 (below).
+     of the middle of the open jaw (in its closing direction). The pull-back was not needed to cut on the 38
+     replayed scenes: a takeover that goes straight in cut all 38 (below).
    - **A slide-in rescue starts with a jump, and the jump is that move away.** The teacher's first recorded command
      is a median 7.4 joint units from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode
      it is 1.6, in v7's 211 back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own
@@ -361,16 +362,20 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      | ended in the crate | 27 | 36 | 36 |
      | first command, joint units from the arm: median / most | 5.5 / 40.3 | 0.1 / 0.7 | 0.1 / 0.7 |
      | largest jaw move in one frame: median / most | 19 mm / 36 mm | 2 mm / 6 mm | 1 mm / 4 mm |
-     | jaw draws 1 cm or more away from a still stalk before it comes in | 18 | 10 | 0 |
+     | jaw-to-stalk distance grows 1 cm or more before the close | 20 | 12 | 4 |
+     | ... of those, with the stalk itself moved under 3 mm (the jaw drew back) | 18 | 10 | 0 |
      | jaw travelled to the close, for a net 18 mm (median) | 55 mm | 34 mm | 19 mm |
      | arm touches the target truss before the close | 37 | 26 | 12 |
      | stalk pushed 5 mm or more before the close (most 9 mm in all three) | 12 | 3 | 5 |
      | start with the jaw already past the stalk | 13: 6 cut, 7 froze | 16: 15 cut, 1 froze | 18: all cut |
 
-     Both take out the jump and the freezes. The leg way keeps a draw-back in a quarter of its rescues; the
-     straight way has none, so the pull-back was not needed on these 38. It also touches the target less on the
-     way in. A jaw that only waits or is stuck shows a 1 cm move on this measure in 0 to 1 of 38. In about 11 of
-     the 38 scenes the two changed takeovers drive the same line.
+     Both take out the jump and the freezes. The leg way keeps a draw-back in a quarter of its rescues. With the
+     straight way the distance still grows 1 cm or more in 4 scenes, but in none of them with a still stalk: in
+     two the stalk itself was pushed 8 mm (the leg way does the same there), one is the scene that went wrong
+     (below, stalk moved 3.6 mm), one comes 1.3 s in (stalk moved 3.4 mm). A jaw that only waits or is stuck
+     shows a 1 cm growth in 0 to 1 of 38. So the pull-back was not needed to CUT on these 38; whether such
+     rescues pass the keep rules is the next check. The straight way also touches the target less on the way in.
+     In about 11 of the 38 scenes the two changed takeovers drive the same line.
 
      ⚠️ Not cured by either: when contacts hold the arm at the hand-over, the teacher's sag correction still
      winds up and the slide runs backwards. One scene of 38 in each: the leg way froze once, the straight way

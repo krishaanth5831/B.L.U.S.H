@@ -1700,7 +1700,7 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   under 3 mm (the jaw drew back) 18 / 10 / 0; the same measure over the policy's own last 0.8 s 1 / 0 / 1; jaw
   travelled 55 / 34 / 19 mm for a net 18; any arm contact with the target before the close 37 / 26 / 12; stalk
   moved 5 mm or more 12 / 3 / 5 (never over 9). So both remove the jump and the freezes; only straight removes the
-  draw-back, and it cut all 38: the pull-back was not needed there. In about 11 of the 38 the two re-cut legs are
+  draw-back, and it cut all 38: the pull-back was not needed to CUT there (kept or not: below). In about 11 of the 38 the two re-cut legs are
   the same line (the arm already past the leg's last inner way-point).
   ⚠️ Not cured: an arm held by contacts at the hand-over winds the sag integrator up to its clamp and the leg runs
   backwards: 1 of 38 in each mode (leg 10600059 froze; straight 10600047 closed 8 mm short of the blade line, cut,
