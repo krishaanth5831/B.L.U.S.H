@@ -214,12 +214,11 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 2 Dec 22:00** (K7 gave the go for items 1-4 that day): item 0 done, no gain. Item 1 done: the hesitation
+**Status, 3 Dec 02:00** (K7 gave the go for items 1-4 that day): item 0 done, no gain. Item 1 done: the hesitation
 is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded and checked (below); the full round
-records tonight as designed, every part separately named and nothing merged. Three questions are open for K7: keep
-the 211 rescues or not, plan every 25 or every 100, smooth the teacher's takeover first or not. Item 3 starts
-tonight from v7 20k (116 against 122 is a tie, and a tie goes to v7); its readout is written down beforehand
-(`outputs/notes/2026-12-02_v8_step3/README.md`). Item 4 is done on paper (below).
+records since 00:18 as designed (parts 00 and 01 done, 25 kept each), every part separately named and nothing merged. Three questions are open for K7: keep
+the 211 rescues or not, plan every 25 or every 100, smooth the teacher's takeover first or not. Item 3 is done:
+the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper (below).
 
 0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
    like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
@@ -331,6 +330,14 @@ tonight from v7 20k (116 against 122 is a tie, and a tie goes to v7); its readou
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
    `--ema.enable=true`, on the laptop (about 1.5 h, no Colab units). It targets the checkpoint-to-checkpoint
    reshuffling (10k vs 20k: 38 / 24 / 14). Expected 0-5 points; worth doing at the end of any v8 run.
+
+   **Result, 3 Dec** (`act_teacher_v7s5b64_cool`: v7 20k + 5k updates, rate 3e-5 to 0, 1 h 25 min;
+   `outputs/notes/2026-12-02_v8_step3/`). The one candidate fixed beforehand, the final averaged weights, at 100 per
+   plan against v7 20k: **116 of 200 against 122** (both 84, only it 32, only v7 38, neither 46; p 0.55).
+   heldout_v5 55 against 62, heldout_v7 61 against 60. **No gain shown.** It gets the jaw closer (median 5.0 and
+   4.3 mm from the cut point) and loses the truss at the cut more often (30 scenes against 23); that is a
+   description after the fact. The live weights and the earlier checkpoints were not tested. The training's
+   memory stayed flat (6.9 GB) with the decoder cache sized to the dataset.
 4. **A camera nearer the crate end** (a rig decision). The half by the crate is seen from 0.44 m at a 49° crossing.
    Whether that causes its misses is untested. Check candidate posts on paper first with `whatif/camera_score.py`
    (pixels per mm, crossing angle, stalk and blade seen before the cut, room for the arm and the carried truss). Only
