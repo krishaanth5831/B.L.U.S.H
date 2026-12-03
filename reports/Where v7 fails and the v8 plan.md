@@ -63,7 +63,11 @@
   (step 1, 116 of 200) it is 17 lower, which is not shown to be a difference (p 0.07). The near half of the row is
   as before (80 of 110; v7 85). The loss sits in the half by the crate: 19 of 90, against v7's 37. There the truss
   is lost at the cut far more often than in step 1 (25 scenes against 9). The rescues were meant to cut the closes
-  beside the stalk; that count did not fall (61 scenes, step 1 59). **v7 20k stays the policy to beat.**
+  beside the stalk. The kind they start from, a close with the stalk more than 6 mm short of the blade, did fall
+  (28 to 20), but the closes beside the stalk as a whole did not (61 scenes, step 1 59). Looked at after the
+  result: planning every 25 frames, as when the rescues were recorded, v8 scores 61 of 200 (v7 94, step 1 113). It
+  no longer hesitates (3 scenes never close) but closes beside the stalk in 94, in 75 of them with the jaw
+  already past the stalk. **v7 20k stays the policy to beat.**
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -563,7 +567,34 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      - ⚠️ Not tested, so no cause is claimed: one training run per policy (how far two runs of the same recipe
        differ is not measured); the picture and joint statistics v8 is normalised with are the merged set's, a
        little different from v7's and item 1's; and the rescues were rolled out with v7 planning every 25 frames,
-       while v8 is tested planning every 100.
+       while v8 is tested planning every 100 (the last one looked at just below).
+
+     **After the fact, 4 Dec 00:21: v8 planning every 25 frames** (`readout_n25.txt` in the same notes; the same
+     200 scenes and item 1's test command apart from the checkpoint; against item 1's own 25-per-plan runs).
+     Not part of the verdict above: it was run after the result was known, to see whether the rescues help in the
+     setting they were recorded with. They do not.
+
+     | 20k checkpoint, 25 per plan | heldout_v5 (100) | heldout_v7 (100) | both (200) |
+     |---|---|---|---|
+     | v7 | 50 | 44 | 94 |
+     | item 1 | 57 | 56 | 113 |
+     | **v8** | **31** | **30** | **61** |
+
+     Scene by scene over 200: against v7 at 25, only v8 18, only v7 51; against item 1 at 25, 20 / 72; against
+     v8 itself at 100 per plan (99), 20 / 58. All three p under 0.001.
+
+     | 25 per plan, 200 scenes | ok | never cut: never closed | never cut: closed beside the stalk | lost at the cut | lost later | spoiled |
+     |---|---|---|---|---|---|---|
+     | v7 | 94 | 45 | 35 | 7 | 5 | 14 |
+     | item 1 | 113 | 6 | 51 | 12 | 3 | 15 |
+     | v8 | 61 | 3 | 94 | 18 | 8 | 16 |
+
+     - v8 does not hesitate (3 scenes never close; item 1: 6; v7: 45). It closes beside the stalk instead: 94
+       scenes, 60 of them in the near half (item 1: 17; v7: 10) and 34 by the crate (34; 25).
+     - In 75 of those 94 the jaw had already gone more than 6 mm past the stalk when it closed (short 4, within
+       6 mm 15, past 75; item 1: 13 / 13 / 25 of 51; v7: 2 / 5 / 28 of 35), a median 11 mm off to the side.
+     - So the planning interval is not what held v8 back: at 25 it is worse than at 100, and worse than both
+       other policies at 25. Why the jaw runs past the stalk is not looked into.
 
      What was estimated before that, for the record: at 44 % kept (33 to 55) 300 rescues need
      about 680 played scenes instead of 874, about 4 to 6 hours at three jobs with nothing else running (the

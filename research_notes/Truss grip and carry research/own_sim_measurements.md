@@ -1816,6 +1816,23 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     - ⚠️ One training run per policy: the spread between two runs of one recipe is not measured, so 99 against
       116 (p 0.07) is not shown to be the rescues' doing. Untested too: the merged set's normaliser statistics,
       and that the rescues were rolled out with v7 planning every 25 frames while v8 is tested at 100.
+  - **v8 at 25 per plan (2026-12-03 23:43 to 12-04 00:21; `outputs/notes/2026-12-03_v8_train/readout_n25.txt`,
+    queue `jobs_n25.txt`; run AFTER the result above, outside its verdict): 61 of 200; v7 at 25: 94; step 1 at
+    25: 113.** The same 200 scenes, step 1's command apart from the checkpoint (`--n-action-steps 25`).
+    - heldout_v5 31 (v7 50, step 1 57); heldout_v7 30 (44, 56). By half: near 41 of 110 (55, 77), by the crate
+      20 of 90 (39, 36).
+    - Against v7 at 25, 200: both 43, only v8 18, only v7 51, neither 88, p 8.8e-05 (heldout_v5 8 / 27, p 0.002;
+      heldout_v7 10 / 24, p 0.02). Against step 1 at 25: both 41, only v8 20, only step 1 72, neither 67,
+      p 4.6e-08 (9 / 35 and 11 / 37). Against v8 at 100: both 41, only at 25 20, only at 100 58, neither 81,
+      p 2e-05.
+    - Buckets, 200 (v8 / v7 / step 1): ok 61 / 94 / 113; never closed 3 / 45 / 6; closed beside the stalk 94 /
+      35 / 51 (near half 60 / 10 / 17, by the crate 34 / 25 / 34); lost at the cut 18 / 7 / 12; lost later 8 / 5 /
+      3; spoiled 16 / 14 / 15.
+    - Closed beside the stalk, z (short z < -6 / within 6 mm / past z > 6): v8 4 / 15 / 75 of 94; step 1 13 /
+      13 / 25 of 51; v7 2 / 5 / 28 of 35. v8's median |x| (off the closing line) 11.0 mm (step 1 9.0, v7 3.6),
+      median close time 6.5 s (6.1, 7.4).
+    - Read: the plan interval is not what held v8 back. At 25 it does not hesitate but closes with the jaw past
+      the stalk. Cause not looked into.
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.
