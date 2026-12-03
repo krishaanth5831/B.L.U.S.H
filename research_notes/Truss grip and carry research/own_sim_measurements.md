@@ -1722,7 +1722,7 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     Kept inside those 38 / in the other 42: recorded 25 / 0, old 21 / 0, leg 33 / 2, straight 33 / 2; of the extra
     rescues over old, 14 of 16 (leg) and 15 of 17 (straight) are inside. The other 42 hold 10 takeovers (none an old
     freeze); all 5 freezes of the changed modes are there. A replay on fresh scenes: the round's part 00, 74 played
-    seeds, `keep_check_p00/` (queue jdp, started 10:27; read with `keep_check.py keep_check_p00 p00 jdp`).
+    seeds, `keep_check_p00/` (queue jdp, started 09:44; read with `keep_check.py keep_check_p00 p00 jdp`).
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.

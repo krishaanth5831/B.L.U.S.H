@@ -229,7 +229,7 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 3 Dec 10:00** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+**Status, 3 Dec 09:50** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
 is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
 and checked, and the full round is recorded as designed (3 Dec 00:18 to 07:58: 12 parts of 25 kept rescues = 300,
 every part separately named and nothing merged; the stored videos of all 12 parts pass the check, at both sizes). ⚠️
