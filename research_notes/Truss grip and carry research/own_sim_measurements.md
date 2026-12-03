@@ -1512,6 +1512,12 @@ Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each r
 - **Storage moved to Drive (K7 2026-11-30):** the 17 Hub repos (~90 GB) copied to MyDrive/hf_backup_2026-11-30 by
   `sim/colab_hub_to_drive.ipynb` (run through Chrome), every file checked read back from Drive (ALL 17 REPOS PASS),
   then deleted from the Hub. v7 is built on Colab from the Drive copy of v6 + the 600 new episodes (tars + MANIFEST).
+- ⚠️ **Drive paths changed 2026-12-03** (K7: "put the files in actual proper folders"): in
+  `MyDrive/01 Robotics data (Vinea)/`, `hf_backup_2026-11-30/datasets` is now `Datasets`, the models, Colab
+  checkpoints and laptop run tars are in `Policies/<run>/`, `blush_sim_states` is `Sim states`, and
+  `My Drive/v7_new_episodes_2026-11-30` is `Datasets/blush_sim_teacher_v7_new_episodes (640x480 tars)`. The
+  table is in `harvest/datasets.md`; the old path of every item is in `README.txt` on Drive. Moves only
+  (`sim/colab_drive_reorg.ipynb`): 2,701 files checked by Drive id and size, none copied, unpacked or deleted.
 
 ## 34. Dataset v7 at 320x240 on the laptop, then every policy on one test (2026-11-30 to 12-01; owner: "we will try training on downsampled video and if it doesn't work then we will switch back to full size videos", "no no downsample v7 video", "I want all Evals over every policy that we still have from v1")
 

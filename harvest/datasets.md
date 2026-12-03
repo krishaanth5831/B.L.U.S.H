@@ -6,11 +6,27 @@
 > `.../models/<name>` by `sim/colab_hub_to_drive.ipynb`, every file checked read back from Drive against the Hub's own
 > size + sha256 / git sha1 (`hf_backup_2026-11-30/REPORT.json`: all 17 pass), then deleted from the Hub. Dataset v7
 > and new checkpoints go to Drive. The names and the tables below stay as the record; "on the Hub" now means that
-> Drive folder. Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
+> Drive copy (⚠️ moved on 2026-12-03, see the table just below: `.../Datasets/<name>` and `.../Policies/<run>/`). Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
 
-> **Drive folders since 2026-11-30 ~22:00** (K7: "organize my google drive properly ... easy to navigate"): the
-> robotics data sits in `MyDrive/01 Robotics data (Vinea)/`: `hf_backup_2026-11-30` (datasets + models),
-> `blush_training` (Colab checkpoints), `blush_sim_states`, `laptop_backup_2026-11-29`. The notebooks use these paths.
+> **Drive folders since 2026-12-03 18:32** (K7: "unpack those folders and put the files in actual proper folders
+> where it is easy to navigate"): `MyDrive/01 Robotics data (Vinea)/` is sorted by what things are, no longer by
+> backup day. The notebooks use these paths.
+>
+> | Folder | What is in it |
+> |---|---|
+> | `Datasets/<name>` | one folder per dataset. Plain names are the unpacked datasets of the Hub copy above, each with its `<name>.record.json` beside it. Names with `(... tars)` hold tar archives: `blush_sim_teacher_v7_new_episodes (640x480 tars)` (the 600 full-size v7 episodes, ⚠️ their only copy), `blush_sim_teacher_v7_s5 (320x240 tar pieces)` (v7 as trained on, 15 pieces + sha256), `blush_sim_teacher_v7_dagger_trials (tar)` |
+> | `Policies/<module>_<run>/` | one folder per training run: the laptop's run folder as a tar, and for `blush_act_teacher_v5b64` / `_v6b64` also the Hub model copy (`blush_sim_act_*`) and, for v5b64, the Colab checkpoints and logs in `colab_run/` |
+> | `Sim states/` | the simulator states of the recorded episodes, as tars (2026-11-28 and 2026-12-01) |
+> | `Logs and outputs/` | the laptop's `outputs/` and log folders of 2026-12-01, as tars |
+> | `Code and notebooks/` | a snapshot of this repo (dev dc04783) and the Colab notebooks of that day |
+> | `Checksums/<old backup folder>/` | the file lists of the old backup folders (`REPORT.json`, `MANIFEST.txt`: bytes + sha256; the file names in them did not change), and `drive_reorg_2026-12-03/` with the full list before and after the move |
+>
+> `README.txt` in that folder holds the old path of everything. Moves only (`sim/colab_drive_reorg.ipynb`): nothing was
+> unpacked, copied or deleted, every file kept its Drive id (2,701 files checked by id and size; the 45 moved items
+> checked a second time on the Drive page). Old names, for older notes: `hf_backup_2026-11-30/datasets` → `Datasets`,
+> `hf_backup_2026-11-30/models` + `blush_training` + the run tars of `laptop_backup_2026-11-29` / `_2026-12-01` →
+> `Policies`, `blush_sim_states` → `Sim states`, `My Drive/v7_new_episodes_2026-11-30` →
+> `Datasets/blush_sim_teacher_v7_new_episodes (640x480 tars)`.
 
 LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
 the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and
