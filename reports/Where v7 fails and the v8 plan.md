@@ -432,7 +432,12 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      the path; once that pile is larger than the look-ahead the target sits behind the arm, and the arm walks
      back to where the slide began and stays. A switch that makes the correction count the sideways error only is
      in the code, off by default (`--cross-sag`, `TrussTeacher.sag_cross_only`); with it off a plain teacher
-     episode comes out byte for byte as before. The other two are an arm jammed against the truss (in one of
+     episode comes out byte for byte as before. Replayed with it on (3 Dec, 13:02): the two walk-back scenes,
+     three runs each way, walked back in 5 of 6 runs without it and in none of 6 with it, and on the 74 fresh
+     scenes nothing else moves (31 would be kept against 32; the 31 takeovers that began at the same moment in
+     both runs: 24 kept in each, the same time to the close). ⚠️ It is not a cure for a start with the pads on
+     the truss: those rescues then go through, but with a jerk of 12 to 17 mm in one frame when the contacts let
+     go. It stays off; the second take is recorded without it. The other two are an arm jammed against the truss (in one of
      them by a part other than the pads): that arm does not move at all, and no setting of the follower cures it.
 
      **The same on fresh scenes (3 Dec, 10:24).** The round's first part: 74 scenes none of the takeovers was

@@ -1745,8 +1745,20 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     takeover shows the backward build-up in most of its freezes (below -1 in 8 of 46 and 6 of 38 slide-ins).
     Fix in the code, off by default: `--cross-sag` (`TrussTeacher.sag_cross_only`): only the error sideways to the
     path is counted. With it off, a plain teacher episode (4 scenes, 1,897 frames, every leg) gives the same trace
-    bytes as before the edit (`outputs/notes/2026-12-03_teacher_fix/plain`). ⚠️ Its replays with the switch ON
-    have not been read yet.
+    bytes as before the edit (`outputs/notes/2026-12-03_teacher_fix/plain`).
+    **Replays with the switch ON (2026-12-03 11:52-13:02, straight; README in that folder):** the two walk-back
+    scenes, three runs each way: without it walked back and froze in 5 of 6 runs, with it in 0 of 6 (all 6 cut; 2
+    would be kept, the rest fail later: a neighbour over 15 mm twice, a fruit off, the crate). 10600059 (backward
+    build-up -1.3, slide ended by a stall, a servo at its force limit): kept in 2 of 2 with it, 0 of 2 without. The
+    two blocked scenes freeze in 3 of 3 either way. The 74 fresh scenes with it against without: would be kept 31
+    against 32 (scene by scene 31 both, 1 only without: a scene the policy sometimes finishes alone); the 31
+    slide-in takeovers that began at the same moment in both: kept 24 and 24, reached the close 29 and 29, time
+    to the close 0.63 s in both (median), identical to the frame in 21. ⚠️ The cured takeovers start with the
+    pads on the truss and are not clean: the sideways correction still winds up (peaks 2.9 to 5.2 norm units; 0.04
+    in a plain slide-in) and the jaw jerks 12 to 17 mm in one frame when the contacts let go. ⚠️ With the
+    correction at its per-joint clamp (a blocked arm) a part along the path can still appear (-0.75 look-aheads
+    once): a clamped vector is no longer sideways. The switch stays off by default; the second take was recorded
+    without it.
   - **Decision 2026-12-03 (K7 left it to the fresh-scene table):** the round is recorded again with
     `--join-from-here straight`, same policy, roll-out and seeds per part, 28 kept per part, as
     `krish5831/blush_sim_teacher_v8_straight_pNN` (`outputs/notes/2026-12-03_v8_dagger_straight`). `--cross-sag`
