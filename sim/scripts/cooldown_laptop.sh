@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# cooldown_laptop.sh: v8 step 3 (K7 2026-12-02: "do cool down with weight averaging"; on the to-do list since
+# 2026-11-29). Continue a finished laptop run for a few thousand updates with the learning rate falling from the
+# recipe's 3e-5 to 0 (cosine) and an exponential moving average (EMA) of the weights, on the run's own data. Targets
+# the checkpoint-to-checkpoint reshuffling at a constant learning rate (v7: 10k 52, 15k 22, 20k 62/100).
+#   sim/scripts/cooldown_laptop.sh <run> <start pretrained_model> <dataset> [updates]
+#   EXTRA="--dataset.exclude_episodes=[...]" sim/scripts/cooldown_laptop.sh act_teacher_x_cool \
+#       outputs/train/act_teacher_x/checkpoints/040000/pretrained_model krish5831/blush_sim_teacher_v7_s5 5000
+# One systemd user unit, blush-<run>; log outputs/train_<run>.log; no test unit (test checkpoints/*/pretrained_model_ema
+# with eval_truss.py). The rest of train_laptop.sh's recipe, unchanged: batch 2 x 32 = 64 per update, full precision,
+# picture augmentation on, weight decay 1e-4, gradient clip 10, seed 1000, the decoder cache sized to the dataset.
+# ⚠️ lerobot's policy preset replaces any --scheduler with ACT's (none) unless --use_policy_training_preset=false
+#   (configs/train.py validate), so the optimizer is spelled out: AdamW 3e-5 on every weight (lerobot then puts all
+#   weights in one group; the recipe gives the backbone 3e-5 too), weight decay 1e-4 (AdamWConfig's default is 1e-2),
+#   clip 10 (its default; ACT's preset uses it too).
+# ⚠️ The weights are saved twice per checkpoint: pretrained_model = the live weights, pretrained_model_ema = the
+#   average (lerobot_train.py save). Test the _ema folder.
+# ⚠️ The scheduler steps once per LOOP step, not per update (smoke run 2026-12-02, 10 updates = 20 loop steps with 10
+#   scheduler steps: the rate was 0 from loop step 10 on, i.e. after only 5 updates). So DECAY defaults to STEPS (= the
+#   updates x ACCUM): with DECAY = the updates, the second half of a cool-down would run at a rate of 0.
+# EMA: lerobot's defaults (diffusers' warmup, decay 1 - (1 + t)^-0.75, at most 0.9999: about 0.998 after 5k updates,
+#   an average over the last ~600 updates; the reference implementation's settings, unverified for ACT).
+set -euo pipefail
+RUN=${1:?run name}; FROM=${2:?the pretrained_model folder to start from}; DS=${3:?dataset repo id}
+UPDATES=${4:-5000}
+ACCUM=${ACCUM:-2}; BATCH=${BATCH:-32}; WORKERS=${WORKERS:-4}   # train_laptop.sh's
+# ⚠️ The decoder cache holds every video file of the dataset (train_laptop.sh's header: a smaller one makes the
+# memory grow ~0.33 MB per loop step; 3.2 MB per open decoder per worker, capped at DECODER_GB over all workers).
+NVID=$({ find "$HOME/.cache/huggingface/lerobot/$DS/videos" -name '*.mp4' 2>/dev/null || true; } | wc -l)
+DECODER_GB=${DECODER_GB:-4}
+CAP=$(( DECODER_GB * 1000 * 10 / (32 * WORKERS) ))
+if [[ -z ${DECODERS:-} ]]; then
+  if (( NVID == 0 )); then DECODERS=100; echo "⚠️ no videos found for $DS under ~/.cache/huggingface/lerobot: decoder cache 100 (lerobot's default)"
+  elif (( NVID + 4 > CAP )); then DECODERS=$CAP; echo "⚠️ $NVID video files, decoder cache capped at $CAP per worker: memory will grow, resume every ~20k loop steps"
+  else DECODERS=$(( NVID + 4 )); fi
+fi
+STEPS=$((UPDATES * ACCUM))
+DECAY=${DECAY:-$STEPS}               # scheduler steps until the rate is 0: one per loop step (see the header)
+SAVE=${SAVE:-$((1000 * ACCUM))}      # a checkpoint (live + EMA) every 1k updates
+LOGF=${LOGF:-200}
+EXTRA=${EXTRA:-}; EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+U=blush-$(echo "$RUN" | tr '_' '-')
+ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"
+[[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
+echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
+[[ -e $FROM/model.safetensors ]] || { echo "no model.safetensors in $FROM"; exit 1; }
+systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
+  systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H cool-down $RUN" \
+  bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && lerobot-train \
+    --policy.path=$FROM --policy.device=cuda --policy.push_to_hub=false \
+    --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
+    --use_policy_training_preset=false --optimizer.type=adamw --optimizer.lr=3e-5 --optimizer.weight_decay=1e-4 \
+    --optimizer.grad_clip_norm=10 --scheduler.type=cosine_decay_with_warmup --scheduler.num_warmup_steps=0 \
+    --scheduler.num_decay_steps=$DECAY --scheduler.peak_lr=3e-5 --scheduler.decay_lr=0 --ema.enable=true \
+    --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
+    --steps=$STEPS --save_freq=$SAVE --log_freq=$LOGF --wandb.enable=false \
+    --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
+echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate 3e-5 -> 0 over $DECAY scheduler steps, EMA on"

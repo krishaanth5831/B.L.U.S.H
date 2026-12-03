@@ -28,16 +28,42 @@ UPDATES=${3:-20000}; SCALE=${4:-}; FROM=${5:-10000}
 ACCUM=${ACCUM:-2}                    # 2 x 32 = v6b64's 64 per update (see the header)
 BATCH=${BATCH:-32}                   # the largest that fits at 320x240 (measured 2026-11-30)
 WORKERS=${WORKERS:-4}                # 4 kept the GPU fed at 320x240 (data_s 0.003, 2026-11-30 benchmark)
-# ⚠️ lerobot keeps up to 100 open video decoders per data worker (video_utils.py, LEROBOT_VIDEO_DECODER_CACHE_SIZE;
-# pin 5aa74557). With 4 workers on v7_s5 that outgrew MemoryMax 12G: act_teacher_v7s5b64 was killed at loop step 28,456
-# (2026-12-01 08:32). Resumed from loop 020000 with 50 (--resume=true --config_path=<ckpt>/pretrained_model/
-# train_config.json, same data order) and it ran to the end without trouble.
-DECODERS=${DECODERS:-50}
+# ⚠️ THE VIDEO DECODER CACHE MUST HOLD EVERY VIDEO FILE OF THE DATASET, or the training's memory grows all run long.
+# lerobot keeps LEROBOT_VIDEO_DECODER_CACHE_SIZE decoders open per data worker (video_utils.py, pin 5aa74557; its
+# default 100) and makes a new one for every frame from a file that is not among them. Each decoder made and dropped
+# leaves ~3.5-4 kB behind (torchcodec 0.11.1). Measured 2026-12-02 on v7_s5's 196 video files, one process
+# (outputs/notes/2026-12-02_v8_step1/decoder_mem.py): cache of 1: +61 MB over 16,000 frames and still rising; cache
+# of 20: +99 MB; cache of 400 (all 196 stay open): flat over 24,000 frames, and 2.6 instead of 6.2 ms per frame.
+# What it did to the trainings (cgroup memory.stat anon, MemoryMax 12G):
+#   100 decoders: act_teacher_v7s5b64 killed at loop step 28,456 (2026-12-01 08:32)
+#    50 decoders: act_teacher_v7nobackoff_s5b64 killed at loop step 25,244 (2026-12-02 17:40)
+#    20 decoders: its resume: 7.46 GB at loop 26,537 -> 8.84 GB at 30,700 = 0.33 MB per loop step (86 of a step's 96
+#                 frames need a new decoder); stopped by hand and resumed again from 030000
+# So DECODERS defaults to the dataset's number of video files + 4. An open decoder costs 3.2 MB (196 open: +623 MB,
+# the same measurement), so v7_s5 = ~0.65 GB per worker, 2.6 GB for 4, once, instead of 3.3 GB more every 10k loop
+# steps. ⚠️ Capped at DECODER_GB (4 GB over all workers: a guess that leaves the 12G room): a dataset with more files
+# than that gets a smaller cache and a warning, and then one process lasts only 23-28k loop steps under 12G: resume
+# from a checkpoint on the way (--resume=true --config_path=<ckpt>/pretrained_model/train_config.json: same data
+# order, optimizer and step). ⚠️ Not yet seen over a whole training: the first run with it is step 3's cool-down
+# (2026-12-02); the main process grew ~0.05 MB per loop step by itself (3.42 GB after 10.7k steps, 2.89 GB at start).
+NVID=$({ find "$HOME/.cache/huggingface/lerobot/$DS/videos" -name '*.mp4' 2>/dev/null || true; } | wc -l)
+DECODER_GB=${DECODER_GB:-4}
+CAP=$(( DECODER_GB * 1000 * 10 / (32 * WORKERS) ))           # 3.2 MB per open decoder, per worker
+if [[ -z ${DECODERS:-} ]]; then
+  if (( NVID == 0 )); then DECODERS=100; echo "⚠️ no videos found for $DS under ~/.cache/huggingface/lerobot: decoder cache 100 (lerobot's default)"
+  elif (( NVID + 4 > CAP )); then DECODERS=$CAP; echo "⚠️ $NVID video files, decoder cache capped at $CAP per worker: memory will grow, resume every ~20k loop steps"
+  else DECODERS=$(( NVID + 4 )); fi
+fi
+# EXTRA: more lerobot-train arguments, each word quoted for the unit's bash -c (v8 step 1, 2026-12-02:
+#   EXTRA="--dataset.exclude_episodes=[...]" from sim/scripts/v7_backoff_rescues.py). WATCH=0: no test unit (dry runs).
+EXTRA=${EXTRA:-}; WATCH=${WATCH:-1}
+EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
 STEPS=$((UPDATES * ACCUM)); SAVE=$((5000 * ACCUM))   # a checkpoint every 5k updates, as v6b64
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"   # MuJoCo 4.0.1 (K7 2026-11-21)
 [[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
+echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H training $RUN" \
   bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
@@ -47,7 +73,8 @@ systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 
     --policy.optimizer_lr=3e-5 --policy.optimizer_lr_backbone=3e-5 --policy.optimizer_weight_decay=1e-4 \
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=200 --wandb.enable=false \
-    --output_dir=outputs/train/$RUN --job_name=$RUN > outputs/train_$RUN.log 2>&1"
+    --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
+[[ $WATCH == 1 ]] || { echo "started $U ($UPDATES updates = $STEPS loop steps), no test unit (WATCH=0)"; exit 0; }
 # The test settings of every v6b64 score (the 57/100 of 20k): heldout_v5's 100 scenes, the policy looks every 100
 # frames, world crate23, rig base, both guards. --img-scale gives the policy the pictures it was trained on.
 ARGS="--headless --no-dr --no-yolo --n-action-steps 100 --world crate23 --layout-rig base --start-guard --clip-actions \

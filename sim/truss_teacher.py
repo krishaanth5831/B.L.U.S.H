@@ -479,6 +479,15 @@ class Leg:
         u = 0.0 if seg < 1e-12 else (s - self.cum[i]) / seg
         return self.W[i] + (self.W[i + 1] - self.W[i]) * u
 
+    def tangent(self, s):
+        """Unit direction of the path at arc length s: of the piece point(s) lies on (the last piece at or past the
+        end, the next piece at a way-point). Zeros on a zero-length piece."""
+        s = float(np.clip(s, 0.0, self.L))
+        i = int(np.clip(np.searchsorted(self.cum, s, side="right") - 1, 0, len(self.W) - 2))
+        d = self.W[i + 1] - self.W[i]
+        n = float(np.linalg.norm(d))
+        return d / n if n > 1e-12 else np.zeros_like(d)
+
     def trim_to(self, q):
         """Start the path at q, joined to its nearest point (v6: the lift after the lowering stopped early would
         otherwise first drive back down to the planned bottom, onto the truss it just dropped)."""
@@ -524,6 +533,25 @@ class TrussTeacher(tx.TrussPlanner):
         self.q_home = np.asarray(scene.START_NORM, float)
         self.v6 = scene.jaw_of(m) == "v6" and V6_TEACHER      # the v6 world's carry, settle and lift (V6_*)
         self._vias = []
+        # sag_cross_only: off = as every recording so far. On (eval_truss.py --cross-sag, 2026-12-03, for takeovers):
+        # act()'s sag correction counts only the error SIDEWAYS to the path.
+        # ⚠️ Why. act() adds SAG_KI * (ref - q) to its correction I, ref = the path point nearest the arm. project()
+        # clips that point to the leg (and to its search window), so with the arm past the leg's end or behind its
+        # start, ref - q also has a part ALONG the path. Once I's along part is below -lead it cancels the look-ahead
+        # (command = point(s + lead) + I): the target sits behind the arm, the arm walks back to the leg's start and
+        # stays there until the time limit. Replays with --join-from-here, 2026-12-03 (outputs/notes/
+        # 2026-12-02_v8_dagger/sag_along.py, from the traces): 3 of the 90 slide-in takeovers on the v8 trial's 80
+        # scenes walked back like that (seed 10600004 with "leg" and with "straight", 10600021 with "straight"), 0 of
+        # the 75 on 74 fresh scenes. In the 126 of those takeovers that would be kept, I's along part never went
+        # below -0.13 look-aheads, and never above +0.25 while the arm stood at the leg's start, so they do not lean
+        # on it. The old takeover (no --join-from-here) shows the same build-up in most of its freezes (below -1
+        # look-ahead in 8 of 46 and 6 of 38 slide-ins).
+        # ⚠️ Not cured by it: an arm part other than the pads pressed on the truss at the hand-over. That arm does
+        # not move at all (10600018, 10610035, 10610071); today's forward build-up there reaches 2 to 7 look-aheads
+        # without getting through, and with this on there is no such push.
+        # ⚠️ The sideways part still winds up while contacts hold the arm, and lets go at once when they do
+        # (10600021: the jaw from 9 mm short of the stalk to 17 mm past it in 4 frames).
+        self.sag_cross_only = False
         self._search, self._skip, self.n_plans, self._avoid = None, True, 0, set()
         self._legs_c, self._std_c = {}, {}     # (mode, u, beta[, tilt]) -> cut leg / route to the standoff
         self._more = False                     # the last pass with VIA_NORM_V5B's poses (_search_plans)
@@ -1671,7 +1699,11 @@ class TrussTeacher(tx.TrussPlanner):
             #                                    wind up ~-noise within ~7 frames and the label would carry it)
         elif g.servo:
             # the sag correction on the cross-track error (path point nearest the arm minus the arm), not on the lead
-            self.I = np.clip(self.I + expert.SAG_KI * (ref - q), -expert.SAG_MAX_NORM, expert.SAG_MAX_NORM)
+            err = ref - q
+            if self.sag_cross_only and g.W is not None:    # drop the part along the path (see __init__); a hold
+                along = g.tangent(s)                       # leg and a zero-length piece keep the whole error
+                err = err - (err @ along) * along
+            self.I = np.clip(self.I + expert.SAG_KI * err, -expert.SAG_MAX_NORM, expert.SAG_MAX_NORM)
         else:
             self.I *= 0.9
         jaw = g.jaw if g.jaw_to is None else g.jaw_to[0] + (g.jaw_to[1] - g.jaw_to[0]) * prog

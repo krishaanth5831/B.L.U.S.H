@@ -29,6 +29,33 @@
 - **v7's DAgger round taught the jaw to back off near the stalk.** In 211 of its 300 rescues the teacher first moves
   the jaw away from the stalk (to the standoff, or an escape move from a median 16 mm), and only 80 slide straight in.
   That fits v7 hesitating more than v6b64. It may also be why the 600 extra episodes moved the total by about 0.
+- **v8 step 0 (run 2 Dec): the same policy played differently gains nothing.** Ten settings, no training: fewer
+  planned actions per plan (75, 50), a refiner that re-aims the arm near the stalk, two checkpoint blends, and an
+  inference delay like the real arm's. None gains on both test lists. Playing fewer actions per plan only swaps one
+  failure at the close for the other. The refiner helps by the crate but costs more in the near half. Blends make it
+  worse. A real-arm delay of 100 ms costs nothing; at 333 ms more fruit gets knocked off.
+- **v8 step 1 (run 2 Dec): the 211 back-off rescues are what made planning every 25 frames worse.** Without them the
+  jaw never closes in 6 of 200 scenes at 25 per plan (v7: 45), and the policy scores 113 of 200 there against v7's 94
+  (p 0.05). At 100 per plan, where v7 does not hesitate, nothing changes: 116 against v7's 122 (p 0.55). So the
+  policy without them scores the same at either interval, and no policy beats v7 at 100 per plan.
+- **v8 step 2 (recorded 3 Dec, 00:18 to 07:58): 300 kept rescues from 874 scenes; 277 of them slide in.** The
+  other 23 go back by the standoff first (the jaw was stuck just outside the 4 cm line) and can be left out. ⚠️ The
+  round is recorded with a jump at the hand-over: the teacher starts its slide on the nearest point of its own
+  path, not where the arm stands (first command a median 6.5 joint units from the arm, 71 % of the 277 at 5 or
+  more). In a replay of the trial's 25 kept rescues, about 4 in 10 first draw the jaw 1 cm or more away from the stalk.
+  Two changed takeovers are written and replayed on 38 scenes, nothing recorded with either: both take out the
+  jump and the frozen rescues (8 → 1 → 0); the one that goes straight in also takes out the draw-back (the jaw
+  moving 1 cm or more away from a still stalk: 18 → 10 → 0 of 38; counting scenes where the stalk itself moved,
+  20 → 12 → 4) and cut all 38. **By the recorder's own keep rules, run on replays of the trial's 80 scenes, each
+  changed takeover would keep 35 rescues where the takeover as recorded keeps 21 (replayed) or 25 (recorded).**
+  ⚠️ Nearly all of that gain is on the 38 scenes the takeovers were built on. **On 74 fresh scenes (the round's
+  first part, replayed 3 Dec) the old takeover would keep 21, the leg way 30 and the straight way 32; scene by
+  scene the straight way keeps every rescue the old one keeps plus 11.** K7 left the choice to that table: the
+  round is recorded again with the straight takeover, and the back-off rescues are left out of v8.
+  Their kept rescues start without the jump; with the straight one none draws back from a still stalk. What is
+  left: with a changed takeover a start with the arm or pads already on the truss can still freeze (leg 2,
+  straight 3 of 80 scenes; the takeover as recorded freezes in 9, mostly without such a start). Any effect on a
+  trained policy is not known.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -203,31 +230,356 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 ## What v8 should change
 
-Ranked by what the evidence supports and by cost. Recording and training need K7's go.
+Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
+**Status, 3 Dec 10:35** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
+and checked, and the full round is recorded as designed (3 Dec 00:18 to 07:58: 12 parts of 25 kept rescues = 300,
+every part separately named and nothing merged; the stored videos of all 12 parts pass the check, at both sizes). ⚠️
+A check on 3 Dec corrects an earlier claim of this report: about 4 in 10 kept rescues begin by moving the jaw 1 cm
+or more AWAY from the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). Two
+changed takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off). By the
+recorder's keep rules on replays (`--dry-keep`, nothing stored) each would keep 35 rescues on the trial's 80 scenes
+against 21 for the takeover as recorded (⚠️ 38 of those 80 are the scenes the takeovers were built on), and on 74
+fresh scenes the leg way 30 and the straight way 32 against 21. **K7's answers to the three open questions (3 Dec,
+about 10:00): the back-off rescues are dropped (v7's 211 and the round's); planning every 50 frames is to be
+tested first and adopted only if it gains, otherwise v8 plans every 100 as v7 (tested 3 Dec on item 1's policy:
+58 against 61 on heldout_v5, 64 against 55 on heldout_v7, 122 against 116 of 200, p 0.47; not a gain on both
+lists, so v8 plans every 100); and the takeover is decided by the fresh-scene table, which says straight. So the round is being recorded again with the straight takeover (same
+policy, roll-out and seeds; the first take stays on disk and is packed for Drive), and v8 is then trained on v7
+without its 211 back-off rescues plus the new slide-in rescues, at 320x240 as v7.** The teacher's freeze in a
+takeover is traced to its path follower and a fix is in the code, switched off (item 2).
+Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper
+(below).
+
+0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
+   like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
+   heldout_v5, then the best one on heldout_v7. New code: `eval_truss.py --inference-delay D` and `--refine-aim K
+   --refine-mode keep|no-later` (`sim/plan_exec.py`; off = exactly the old play, checked against lerobot's own code).
+   Logs and tools: `outputs/notes/2026-12-02_v8_step0/`.
+
+   | Setting (v7 20k unless named) | heldout_v5 | Scene by scene against v7 20k: both / only it / only v7 / neither | p |
+   |---|---|---|---|
+   | as tested so far: 100 planned actions per plan | **62** (rerun 60) | | |
+   | 75 per plan | 61 | 47 / 14 / 15 / 24 | 1.00 |
+   | 50 per plan | 61 | 46 / 15 / 16 / 23 | 1.00 |
+   | refiner, close kept as planned | 63 | 48 / 15 / 14 / 23 | 1.00 |
+   | refiner, close never later | 64 | 47 / 17 / 15 / 21 | 0.86 |
+   | ... the same on heldout_v7 (v7 20k there: 60) | **51** | 39 / 12 / 21 / 28 | 0.16 |
+   | blend of 15k + 20k | 49 | 41 / 8 / 21 / 30 | **0.02** |
+   | blend of 10k + 15k + 20k | 57 | 48 / 9 / 14 / 29 | 0.40 |
+   | 90 per plan, no delay (the base for the two below) | 58 | 51 / 7 / 11 / 31 | 0.48 |
+   | delay 3 frames (100 ms) | 58 | against no delay: 56 / 2 / 2 / 40 | 1.00 |
+   | delay 10 frames (333 ms) | 57 | against no delay: 53 / 4 / 5 / 38 | 1.00 |
+
+   - **Fewer actions per plan swap one failure for the other.** At 50: cut and lost at once 12 -> 7, closed beside the
+     stalk 17 -> 22 (all 22 closed; none hesitates as at 25). The total stays, as at 25 (50/100). The close follows
+     the plan's clock, whatever the clock.
+   - **The refiner** (once a plan holds the close, plan again every 10 frames and let only the arm follow; the jaw
+     keeps the close time or may close earlier) really ran: it switched on in all 100 scenes, a median 4 new plans
+     before each close, and the close came when first planned in 135 of 139. Over both lists, the half by the crate
+     gained (21 scenes only it solves against 11, p 0.11) and the near half lost (8 against 25, p 0.005); in all
+     115/200 against v7's 122. In the near half the first aim was usually right and the new plans made more closes
+     beside the stalk (never cut 29 against 20 on heldout_v7). **A refiner only for targets by the crate** is the
+     obvious next idea; both lists helped find it, so it needs a fresh test list to be judged.
+   - **Blends make it worse:** averaging in 15k (22/100 on its own) pulls 20k down. On v6b64 the 15k-25k blend lost too
+     (53 against 57). Averaging weights belongs in a cool-down with a falling learning rate (item 3).
+   - **A real-arm delay of 100 ms costs nothing** (the same answer in 96 of 100 scenes). At 333 ms the successes hold
+     (57) but more fruit gets knocked off (12 scenes against 5): keep the real arm's delay near 100 ms.
+   - ACT's averaging of overlapping plans at 0.1 (one more setting to close that question) has not run: there was
+     no free slot beside the step 1 training. No combination was tested: no setting gained on both lists, so there was nothing to combine.
 1. **Test whether the back-off rescues hurt: retrain on v7 without them.** Take the 211 rescues that begin by backing
    off out of v7: 1,998 → 1,787 episodes. Keep the 80 slide-ins and the 9 re-plans. Each part's eval log names
    every recorded rescue's start in recording order, and merge_parts.py's order maps them to episode numbers. Train at 320x240 on the laptop
    with v7's recipe (20k updates, about 6 h, no recording) and test at 100 and 25 on both lists. If never-closed at 25
    falls back toward v6b64's 12 and success rises, the data was the problem. If nothing changes, it was not, and item
    2 needs rethinking. Cheapest decisive step.
+
+   **Result, 2 Dec** (`act_teacher_v7nobackoff_s5b64`, 20k updates; the readout was written down before the
+   training; `outputs/notes/2026-12-02_v8_step1/`). Scene by scene against v7 20k:
+
+   | Test | Without the 211 | v7 20k | Both / only it / only v7 / neither | p |
+   |---|---|---|---|---|
+   | heldout_v5, 100 per plan | 61 | 62 | 43 / 18 / 19 / 20 | 1.00 |
+   | heldout_v7, 100 per plan | 55 | 60 | 41 / 14 / 19 / 26 | 0.49 |
+   | **both lists, 100 per plan** | **116** | **122** | 84 / 32 / 38 / 46 | **0.55** |
+   | heldout_v5, 25 per plan | 57 | 50 | 33 / 24 / 17 / 26 | 0.35 |
+   | heldout_v7, 25 per plan | 56 | 44 | 29 / 27 / 15 / 29 | 0.09 |
+   | **both lists, 25 per plan** | **113** | **94** | 62 / 51 / 32 / 55 | **0.05** |
+
+   - **The hesitation is gone.** At 25 per plan the jaw never closes in 6 of 200 scenes (v7: 45; v6b64 on
+     heldout_v5: 12 of 100); by the strict trace rule 4 (v7: 33). So the back-off rescues did cause it.
+   - **At 25 per plan success rises with it:** 113 against 94 of 200 (p 0.05). The gain is all in the near half
+     (77 of 110 against 55); by the crate it is 36 of 90 against 39.
+   - **At 100 per plan success is not shown to change:** 116 against 122 of 200. v7 does not hesitate there (0 of
+     200 never close), so there was nothing to remove.
+   - Put together: without the 211 rescues the policy scores the same whether it plans every 25 or every 100 (113
+     and 116), while v7 loses 28 scenes at 25 (122 to 94). The outcome written down beforehand ("never-closed falls
+     and success rises: the data was the problem") holds at 25 per plan only.
+   - Described after the fact, not tested: at 100 per plan it closes beside the stalk more often (59 scenes against
+     37) and loses the truss at the cut less often (9 against 23). In 28 of its 59 closes beside the stalk, the
+     stalk was more than 6 mm short of the blade (v7: 2 of 37).
+   - Its own checkpoints on heldout_v5: 10k 49, 15k 42, 20k 61 (v7: 52 / 22 / 62).
+   - Open, K7's call: whether v8's data keeps the 211 rescues, and whether v8 plans every 25 or every 100.
 2. **A DAgger round that closes from near the stalk.** With v7 20k (or item 1's policy) planning every 25 frames,
    the teacher takes over when:
    - the jaw has waited near the stalk without closing (a new trigger),
    - it starts closing with the stalk outside the cutting zone, or
    - it is stuck short.
 
-   From within about 4 cm it slides in, lines up and closes: it never backs off first. Today `--slide-on-mm 40`
+   From within about 4 cm it slides in, lines up and closes: it never backs off first. (As recorded, about 4 in 10
+   kept rescues do draw the jaw back 1 cm or more before they come in: see the checks below.) Today `--slide-on-mm 40`
    only does that when the way in is clear, otherwise it rejoins via the standoff. Back off only when sliding in
    would hit something. v7's round shows the size is not the lever (300 rescues, about 0 net). The content is.
+
+   **Trial, 2 Dec** (dev 639cb16: `--wait-mm 30 --wait-s 2 --slide-unless-blocked`; v7 20k planning every 25 frames;
+   80 fresh scenes from seed 10600000; recorded at 640x480 as v6). The policy finished 20 scenes without help. In 12
+   the gate fired after the damage was done (9 a neighbour already swung 15 mm or more), so those had no rescue. The
+   teacher took over in 48 and 35 of those ended in the crate. **25 were kept (31 % of the scenes): all 25 begin with
+   the slide-in** (none goes back by the standoff, no slide was blocked), 20 of them on the new trigger (the jaw within 30 mm of the
+   stalk for 2 s without closing). Of the 23 rescues not kept, 7 never cut (the teacher froze, see the checks), 9
+   moved a neighbour or knocked a fruit off, 4 stalled a joint, 2 never lined the stalk up, 1 missed the crate. A kept rescue is about 350 frames and 27 MB of video
+   at 640x480. 300 kept means about 970 scenes.
+
+   **Checks on the trial, 2 and 3 Dec** (replays with a per-frame trace, nothing recorded;
+   `outputs/notes/2026-12-02_v8_dagger/`):
+   - **The 7 that never cut: the teacher froze on its slide with the jaw open.** An earlier version of this report
+     said the jaw closed beside the stalk; it never closed. In 6 of the 7 the policy had already pushed the jaw
+     past the stalk when the teacher took over. The teacher then moved back along its slide path and stopped
+     part-way, with the arm free, until the scene's 45 s ran out. **Cause, replayed on 3 Dec with the teacher's sag
+     correction logged:** 5 of the 7 froze again. In 4 of them the sag correction had taken the hand-over offset
+     for sag, and held the arm back by as much as the teacher's next step asked it forward. The fifth is thrown
+     4 cm off the stalk by the first command and then rests against a contact.
+   - ⚠️ **Correction, 3 Dec: about 4 in 10 kept rescues begin by moving AWAY from the stalk.** This report said they
+     do not retreat (1 of 25). That measure looked along the line from the jaw to the stalk, which points sideways
+     when the stalk stands beside the jaw, so a pull-back along the fingers did not show on it. Measured as the
+     distance from jaw to stalk, in the replay of the 25 kept scenes: it grows by 1 cm or more in 10 of the 24 that
+     cut, by 2 cm or more in 4 (most 5 cm), within the first two to four frames. The stalk itself stays still in 9
+     of the 10. The reason is the teacher's path: it does not go straight to the stalk, it first goes back onto
+     its planned approach line and comes in along that. In 5 of these 10 scenes the stalk was already within 5 mm
+     of the middle of the open jaw (in its closing direction). The pull-back was not needed to cut on the 38
+     replayed scenes: a takeover that goes straight in cut all 38 (below).
+   - **A slide-in rescue starts with a jump, and the jump is that move away.** The teacher's first recorded command
+     is a median 7.4 joint units from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode
+     it is 1.6, in v7's 211 back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own
+     80 slide-in rescues have the same jump (7.8; 66 of 80 at 5 or more), and both policies trained on them. No run
+     exists without them, so whether it harms is unknown. The round's 277 slide-ins have it too (6.5; 196 of 277
+     at 5 or more), its 22 back-offs do not (1.7). The round takes the jumping rescues from 80 to about 380.
+   - **Two changed takeovers (`--join-from-here leg` and `straight`), written and replayed on 3 Dec; nothing is
+     recorded with either.** "Leg": the teacher starts its slide at the arm's own position and joins the rest of
+     its planned path. "Straight": from the arm straight to the end of the slide, without going back onto the
+     planned approach line.
+
+     **Would their rescues be kept? The trial's 80 scenes, three ways (3 Dec).** The recorder's keep rules run on
+     a replay and nothing is stored (`--dry-keep`). These are all 80 scenes the trial played, so not picked by
+     how they ended. ⚠️ But 38 of them are the scenes both takeovers were written and first tried on (the 38 of
+     the table further down), and the gain sits there: 14 of the leg way's 16 extra rescues and 15 of the
+     straight way's 17. The other 42 scenes hold only 10 takeovers, none of them a freeze of the old takeover:
+     there the changed takeovers keep 2 each, the old one 0, and all 5 of their freezes fall there. So 44 % is a
+     number from scenes the takeovers were built on (the fresh scenes follow below). A replay also does not
+     repeat a run exactly: the takeover as recorded, replayed, would keep 21
+     where the recording kept 25 (6 scenes flip, 5 one way and 1 the other; p 0.22). That is the size of the
+     noise, so both columns are shown.
+
+     | 80 scenes each | recorded trial | as recorded, replayed | leg | straight |
+     |---|---|---|---|---|
+     | policy alone | 20 | 20 | 21 | 23 |
+     | dropped before a takeover (none for a blocked way in) | 12 | 13 | 14 | 10 |
+     | takeovers | 48 | 47 | 45 | 47 |
+     | **kept / would be kept** | **25** | **21** | **35** | **35** |
+     | ... as a share of the scenes played (95 % range) | 31 % (22 to 42) | 26 % (18 to 37) | 44 % (33 to 55) | 44 % (33 to 55) |
+     | not kept: never cut (frozen until the scene ended) | 7 | 9 | 2 | 3 |
+     | not kept: a servo at its force limit | 4 | 4 | 1 | 2 |
+     | not kept: the stalk never lined up in the jaw | 2 | 3 | 0 | 1 |
+     | not kept: a neighbour moved over 15 mm | 5 | 5 | 2 | 1 |
+     | not kept: a fruit came off | 4 | 4 | 4 | 3 |
+     | not kept: truss not all in the crate | 1 | 1 | 1 | 2 |
+
+     Scene by scene, the leg way keeps 16 the replayed old takeover does not and loses 2 (p 0.001); the straight
+     way 17 and 3 (p 0.003). Against the recording itself: 12 and 2 (p 0.01), 13 and 3 (p 0.02). On the 40 or so
+     scenes where both runs handed over at the same moment for the same reason, so that the takeover is the only
+     difference: 14 and 0, 14 and 2. Leg against straight: 2 and 2, no difference. Every kept rescue is a
+     slide-in. Of the extra ones, 13 of 16 and 14 of 17 are scenes where the old takeover froze, stalled a servo
+     or never lined up. Of the few it loses, only two are a straight takeover failing where the old one worked.
+
+     | the kept rescues, hand-over to the close | as recorded, replayed (21) | leg (35) | straight (35) |
+     |---|---|---|---|
+     | first command, joint units from the arm (median) | 5.1 | 0.1 | 0.1 |
+     | ... 5 or more | 11 | 0 | 0 |
+     | largest jaw move in one frame (median) | 15.8 mm | 2.2 mm | 1.5 mm |
+     | jaw-to-stalk distance grows 1 cm or more | 9 | 9 | 2 |
+     | ... of those, with the stalk itself moved under 3 mm (the jaw drew back) | 9 | 8 | 0 |
+     | arm touches the target truss before the close | 21 | 27 | 9 |
+     | a neighbour moved 5 mm or more after the hand-over (the rule is 15) | 0 | 3 | 4 |
+
+     So a kept rescue from either changed takeover starts where the arm stands. With the straight one none draws
+     back from a still stalk, and three in four reach the close without touching the truss. The neighbour row is
+     the scenes, not the takeover: three of those rescues are scenes where the old takeover froze and never
+     carried the truss past its neighbour, with the same 6, 12 and 12 mm in leg and straight; on the 18 scenes
+     kept in all three the most is 5, 5 and 7 mm.
+
+     ⚠️ What is left: a start with the arm or its pads already on the target truss. All 5 freezes of the changed
+     takeovers began that way (leg 2 of 12 such starts, straight 3 of 13; none of the 32 and 33 starts without a
+     touch froze). The command runs ahead of the held arm, the teacher's sag correction winds up, and the slide
+     runs backwards. In one of the five the leg way got through where the straight way froze: its first
+     way-points took the jaw 9 mm back out, which freed the pads. So a draw-back can do real work when the
+     pads start on the truss; it did in that one scene. The old takeover's freezes are another thing: 8 of its
+     9 began without a touch.
+
+     ⚠️ Looked at again in the traces on 3 Dec (`sag_along.py` in the notes): the five freezes are two different
+     things. Three are the teacher's own path follower. Its sag correction is meant to count only the error
+     sideways to the path, but with the arm held just past the end of the slide it also piles up error along
+     the path; once that pile is larger than the look-ahead the target sits behind the arm, and the arm walks
+     back to where the slide began and stays. A switch that makes the correction count the sideways error only is
+     in the code, off by default (`--cross-sag`, `TrussTeacher.sag_cross_only`); with it off a plain teacher
+     episode comes out byte for byte as before. Replayed with it on (3 Dec, 13:02): the two walk-back scenes,
+     three runs each way, walked back in 5 of 6 runs without it and in none of 6 with it, and on the 74 fresh
+     scenes nothing else moves (31 would be kept against 32; the 31 takeovers that began at the same moment in
+     both runs: 24 kept in each, the same time to the close). ⚠️ It is not a cure for a start with the pads on
+     the truss: those rescues then go through, but with a jerk of 12 to 17 mm in one frame when the contacts let
+     go. It stays off; the second take is recorded without it. The other two are an arm jammed against the truss (in one of
+     them by a part other than the pads): that arm does not move at all, and no setting of the follower cures it.
+
+     **The same on fresh scenes (3 Dec, 10:24).** The round's first part: 74 scenes none of the takeovers was
+     built or picked on, replayed three ways with the same keep rules, nothing stored.
+
+     | 74 scenes each | as recorded | as recorded, replayed | leg | straight |
+     |---|---|---|---|---|
+     | policy alone | 20 | 21 | 19 | 18 |
+     | dropped before a takeover | 12 | 12 | 15 | 13 |
+     | takeovers | 42 | 41 | 40 | 43 |
+     | **kept / would be kept** | **25** | **21** | **30** | **32** |
+     | ... as a share of the scenes played (95 % range) | 34 % (24 to 45) | 28 % (19 to 40) | 41 % (30 to 52) | 43 % (33 to 55) |
+     | frozen until the scene ended | 7 | 8 | 2 | 2 |
+     | kept slide-ins: largest jaw move in one frame (median) | | 13.2 mm | 2.4 mm | 2.2 mm |
+     | kept slide-ins: jaw drawn 1 cm or more away from a still stalk | | 7 of 18 | 4 of 27 | 0 of 29 |
+     | kept slide-ins: arm touches the target truss before the close | | 16 of 18 | 18 of 27 | 7 of 29 |
+
+     Scene by scene against the replayed old takeover, the leg way keeps 9 more and loses none (p 0.004), the
+     straight way 11 more and none (p 0.001); where both runs handed over at the same moment for the same
+     reason, 7 and 8 more, none lost. Against the recording itself: 8 more and 3 lost (p 0.23), 9 and 2
+     (p 0.07). ⚠️ The same takeover run twice flips 6 of the 74 scenes, and the recorded part stops at its 25th
+     kept rescue, so the paired rows carry the result, not single counts. Leg against straight: 0 and 2. So the
+     gain holds on scenes the takeovers were never tried on, at about the size the trial's scenes showed (43 %
+     against 28 % here, 44 % against 26 % there). Both changed takeovers froze on the same 2 scenes, both with an
+     arm part other than the pads on the truss at the hand-over; neither is the walk back.
+
+     **K7's call (3 Dec, about 10:00): drop the back-off rescues, and the takeover is decided by this table.**
+     Decided: the round is recorded again with the straight takeover. Its kept rescues start where the arm
+     stands and none draws back from the stalk, where 7 of the old takeover's 18 do; a draw-back at the stalk is
+     the behaviour the back-off rescues taught. Same policy, same roll-out and the same seeds per part as the
+     round, new dataset names (`krish5831/blush_sim_teacher_v8_straight_pNN`), 28 kept per part so that about 25
+     per part are left once the back-off rescues (about 1 in 11) are taken out. The new switch is not on in it:
+     its own replays had not run when the recording began. Notes: `outputs/notes/2026-12-03_v8_dagger_straight`.
+
+     What was estimated before that, for the record: at 44 % kept (33 to 55) 300 rescues need
+     about 680 played scenes instead of 874, about 4 to 6 hours at three jobs with nothing else running (the
+     round's parts took 1.07 minutes per played scene), half an hour for the check, 12 GB of disk. With the same
+     seeds per part, every part would be a paired comparison with the round on disk. ⚠️ Two things this rests
+     on. The 44 % comes from scenes the takeovers were built on (above). And it is a like-for-like repeat: the
+     same policy rolled out the same way (v7's 20k, planning every 25 frames). With item 1's policy the same 80
+     scenes gave 13 kept rescues, not 25 (below), so which policy a second round rolls out, and how long it
+     takes, follows from the two questions before this one.
+
+     Leg or straight: the count of kept rescues does not choose (35 and 35). For the straight way: no draw-back
+     from a still stalk (0 of 35 against 8) and far fewer touches of the truss on the way in (9 of 35 against
+     27). For the leg way: starts with the pads already on the truss (9 of 12 kept against 7 of 13, a scene or
+     two). Whether a jump or a draw-back in the rescues harms a trained policy is not measured: v7's own 80
+     slide-in rescues have the jump, and no run exists without them.
+
+     **What each takeover does, on 38 picked scenes** (the trial's 25 kept rescues and 13 of its failed ones;
+     replayed before the keep check existed; picked by their outcome, so the cut counts say little):
+
+     | 38 scenes each | takeover as recorded | leg | straight |
+     |---|---|---|---|
+     | frozen until the scene ended | 8 | 1 | 0 |
+     | cut | 30 | 37 | 38 |
+     | ended in the crate | 27 | 36 | 36 |
+     | first command, joint units from the arm: median / most | 5.5 / 40.3 | 0.1 / 0.7 | 0.1 / 0.7 |
+     | largest jaw move in one frame: median / most | 19 mm / 36 mm | 2 mm / 6 mm | 1 mm / 4 mm |
+     | jaw-to-stalk distance grows 1 cm or more before the close | 20 | 12 | 4 |
+     | ... of those, with the stalk itself moved under 3 mm (the jaw drew back) | 18 | 10 | 0 |
+     | jaw travelled to the close, for a net 18 mm (median) | 55 mm | 34 mm | 19 mm |
+     | arm touches the target truss before the close | 37 | 26 | 12 |
+     | stalk pushed 5 mm or more before the close (most 9 mm in all three) | 12 | 3 | 5 |
+     | start with the jaw already past the stalk | 13: 6 cut, 7 froze | 16: 15 cut, 1 froze | 18: all cut |
+
+     Both take out the jump and the freezes. The leg way keeps a draw-back in a quarter of its rescues. With the
+     straight way the distance still grows 1 cm or more in 4 scenes, but in none of them with a still stalk: in
+     two the stalk itself was pushed 8 mm (the leg way does the same there), one is the scene that went wrong
+     (below, stalk moved 3.6 mm), one comes 1.3 s in (stalk moved 3.4 mm). A jaw that only waits or is stuck
+     shows a 1 cm growth in 0 to 1 of 38. So the pull-back was not needed to CUT on these 38, and by the keep
+     check above such rescues are kept as often as the leg way's. The straight way also touches the target less
+     on the way in.
+     In about 11 of the 38 scenes the two changed takeovers drive the same line.
+
+     ⚠️ Not cured by either: when contacts hold the arm at the hand-over, the teacher's sag correction still
+     winds up and the slide runs backwards. One scene of 38 in each: the leg way froze once, the straight way
+     once closed 8 mm short of the blade line and lost the truss. On the 80 scenes above: leg 2, straight 3.
+
+     **The check of the way in.** With `--slide-unless-blocked` a scene is dropped when the way in would hit
+     something. The round dropped 4 scenes for that (the first four ever). Replayed three ways: the takeover as
+     recorded blocks all 4 again, the leg way 2, the straight way 2 of the 3 that reached the same moment. Where
+     a changed takeover found its own way free, it went in and the truss ended in the crate. 4 scenes: this shows
+     the check works both ways, not how often.
+
+     Not measured: any effect on a trained policy. Nothing has been trained on either kind of rescue, and
+     nothing is recorded with a changed takeover.
+   - **The round as designed fits one of four combinations.** 20 of the 25 kept rescues come from the "waited"
+     trigger, and the waiting only shows with v7's data played at 25 per plan (21 of 100 scenes never close; step
+     1's policy 2; at 100 per plan 0 and 1 of 200).
+   - **The same trial with item 1's policy** (the same 80 scenes, 3 Dec; a recording run, not a policy test): the
+     teacher took over in 34 scenes against 48 and 13 rescues were kept against 25: 8 slide-ins and 5 that go back
+     by the standoff. Takeovers because the jaw waited near the stalk fell from 36 to 15. A round recorded with that
+     policy would need about three times the scenes for each kept slide-in (10 against 3.2).
+   - **The round, 3 Dec (00:18 to 07:58; v7 20k, the trial's command, 12 parts of 25 kept rescues).** 1,033 seeds
+     drawn; for 159 the teacher had no plan; 874 scenes played. The policy finished 235 alone (224 ended in the
+     crate). 127 were dropped without a rescue, because a rescue could no longer pass the keep rules or reach the
+     stalk: in 60 a neighbour's fruit had already swung, in 43 the truss was not in the crate in time (27 cut and
+     lost from the jaw, 16 with a fruit already off), in 20 a fruit was already off when the jaw stuck or waited, and
+     in 4 the way in was blocked (the first four times that answer came). The teacher took over in 512: **300 kept
+     (34 % of the scenes played)**, 58 frozen until the scene ended (57 of the 480 slide-ins, 12 %), the rest not
+     kept (never cut, never lined up, truss not all in the crate, a joint at its force limit, a fruit off, a
+     neighbour moved). Kept by trigger: waited 205, stuck 84, closing short 6, harm 5. 63.7 minutes of data at
+     640x480.
+
+     | | scenes played | policy alone | dropped, no rescue | takeovers | frozen | kept |
+     |---|---|---|---|---|---|---|
+     | trial (2 Dec) | 80 | 20 | 12 | 48 | 7 | 25 |
+     | round, 12 parts | 874 | 235 | 127 | 512 | 58 | 300 |
+
+   - **Back-offs in the round: 22 of the 300, and one more that is not a clean slide-in.** When the jaw is stuck
+     just outside the 4 cm line, the teacher goes back by the standoff, as the switches say. In one more the way
+     back was blocked and the teacher joined its slide from where the arm stood. Of these 23, 21 stood 34 to 65 mm
+     from the cut point and two far off (24 and 37 cm). None of this kind in the trial. Each part's log names them
+     (`handoff_leg`), so they can be left out, as v7's 211 were: **277 slide-in rescues** without them.
+   - The trial drew 104 seeds. For 24 the teacher had no plan, and those were skipped before the policy played:
+     80 scenes were played.
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
    `--ema.enable=true`, on the laptop (about 1.5 h, no Colab units). It targets the checkpoint-to-checkpoint
    reshuffling (10k vs 20k: 38 / 24 / 14). Expected 0-5 points; worth doing at the end of any v8 run.
+
+   **Result, 3 Dec** (`act_teacher_v7s5b64_cool`: v7 20k + 5k updates, rate 3e-5 to 0, 1 h 25 min;
+   `outputs/notes/2026-12-02_v8_step3/`). The one candidate fixed beforehand, the final averaged weights, at 100 per
+   plan against v7 20k: **116 of 200 against 122** (both 84, only it 32, only v7 38, neither 46; p 0.55).
+   heldout_v5 55 against 62, heldout_v7 61 against 60. **No gain shown.** It gets the jaw closer (median 5.0 and
+   4.3 mm from the cut point) and loses the truss at the cut more often (30 scenes against 23); that is a
+   description after the fact. The live weights and the earlier checkpoints were not tested. The training's
+   memory stayed flat (6.9 GB) with the decoder cache sized to the dataset.
 4. **A camera nearer the crate end** (a rig decision). The half by the crate is seen from 0.44 m at a 49° crossing.
    Whether that causes its misses is untested. Check candidate posts on paper first with `whatif/camera_score.py`
    (pixels per mm, crossing angle, stalk and blade seen before the cut, room for the arm and the carried truss). Only
    if one scores well, re-render v7's pictures from the saved states (`remake_pictures.py`, no re-recording) and
    retrain.
+
+   **On paper, 2 Dec** (`outputs/notes/2026-12-02_v8_step4/`; nothing re-rendered, nothing trained). The best spot
+   for a third lens is 5 cm behind rail R0 beside the arm, 42 cm up. With today's two lenses it gives the half by
+   the crate a 3D fix of the cut point at the start in 98 % of 90 scenes (today 72 %) and a 3D error of 4.8 mm
+   (today 6.5). The arm stays 5.1 cm or more from its post. Plants or the carried truss come within 4 cm of the
+   post in 4 of 120 recorded episodes, against 3 of 120 for today's upright. **It does not see the cut better:**
+   stalk and blade seen before the cut 94 %, at the cut 89 %, as today. v7's misses by the crate are at the close,
+   so the gain is unknown and could be small. Testing it means re-rendering v7's pictures with a fourth picture and
+   a retrain (several hours; K7's go needed).
 5. **Fruit knocked off** (5-8 scenes per list; the teacher's own 4 failures): lower priority. Most come with a
    misplaced close.
 
@@ -242,6 +594,9 @@ means +10 on each list, about a quarter of today's failures, almost all of them 
 - Test v8 on both lists (200 scenes, 70 % = 140), with the same settings, and compare it with v7 20k scene by scene
   (an exact sign test on the scenes only one of them solves). At 200 scenes the interval is about ±6.5 points.
 - Say beforehand which planning interval is v8's (25 or 100), so the number is not the best of several tries.
+- Step 0 tries about ten settings. Choose on heldout_v5 and confirm on heldout_v7, so the confirming number is not
+  the best of ten tries. If heldout_v7 ends up being used to choose as well, make a fresh list for v8's final number
+  the same way (teacher dry run, about 1 h).
 
 ## Files
 

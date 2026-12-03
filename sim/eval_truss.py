@@ -76,8 +76,19 @@ still plans each scene first, only so the scenes are the ones its recordings and
 (a scene it can't plan is skipped); it never moves the arm. The summary row names the finisher and the crate.
     python eval_truss.py <approach policy> --headless --no-dr --no-yolo --n-action-steps 100 --hybrid \
         --handoff-mm 20 50 --handoff-from cue --finisher <finisher pretrained_model> --seeds-from heldout_v3b.jsonl
+
+--inference-delay D / --refine-aim K (v8 step 0, K7 2026-12-02: "try playing around with things like chunk size,
+refiner, blend and inference delay"): the same policy PLAYED differently, nothing trained (plan_exec.py has the
+rules). D: the next plan is asked for when D actions of the current one are left and starts at its own D-th action,
+as on a real arm that keeps moving while the policy thinks; the arm holds still for the first D frames of a scene.
+K: once a plan holds the close, the policy plans again every K frames and only the arm joints follow the new plans;
+--refine-mode keep (the jaw keeps the scheduled close) or no-later (the close may come earlier, never later).
+Without them the policy runs exactly as before (ACT's own select_action).
+    python eval_truss.py <policy> --headless --no-dr --no-yolo --n-action-steps 90 --inference-delay 3 ...
+    python eval_truss.py <policy> --headless --no-dr --no-yolo --n-action-steps 100 --refine-aim 10 ...
 """
 import argparse
+import copy
 import gc
 import json
 import os
@@ -99,7 +110,9 @@ import expert  # noqa: E402
 import generate_truss as gt  # noqa: E402
 from cameras import CAM_IN_MODEL, RIG_FIXED  # noqa: E402
 import picture_store  # noqa: E402
+import plan_exec  # noqa: E402
 import rescue  # noqa: E402
+import rrt  # noqa: E402
 import truss_ik  # noqa: E402
 import truss_expert as tx  # noqa: E402
 import truss_scene as ts  # noqa: E402
@@ -341,18 +354,98 @@ def show(obs, label):
     return cv2.waitKey(1) & 0xFF
 
 
-def resync_leg(T, state_norm, name):
+def recut_leg(g, q, how):
+    """--join-from-here: start path leg g at the arm's pose q (norm units, 5 joints), in place.
+    "leg" = Leg.trim_to: q, then the leg's way-points AFTER its point nearest q. ⚠️ Nearest in JOINT space: that point
+    can lie well back along the fingers, so the jaw first draws away from the stalk (replays 2026-12-03: 12 of 38
+    rescues by 10 mm or more; the old takeover 20).
+    "straight" = q, then the leg's LAST way-point only: a straight line in joint space to the leg's end, without
+    going back onto the planned approach line (the same 38 scenes: 4 by 10 mm or more; the policy's own last 0.8 s
+    before the hand-over shows 0 to 1). In about 11 of the 38 the arm already stood past the leg's last inner
+    way-point and both modes drive the same line. ⚠️ Nothing on that line is planned around. slide_clear checks it,
+    but only with --slide-unless-blocked and not for a pre-close takeover."""
+    g.trim_to(q)
+    if how == "straight" and len(g.W) > 2:
+        g.W = np.vstack([g.W[0], g.W[-1]])
+        seg = np.linalg.norm(np.diff(g.W, axis=0), axis=1)
+        g.cum = np.r_[0.0, np.cumsum(seg)]
+        g.L = float(g.cum[-1])
+
+
+def resync_leg(T, state_norm, name, from_here=None):
     """TrussTeacher.resync onto ONE named leg (its nearest point to the arm) instead of the nearest of several: the
     pre-close takeover must slide on from where the policy stopped short (DAgger trial 2026-11-29: resync picked
     to_standoff once and backed the arm all the way out). Kept here so truss_teacher.py stays as the v7 recording runs
-    it. Returns the leg's name."""
+    it. Returns the leg's name.
+    from_here (--join-from-here, 2026-12-02, default off): the leg is first re-cut to begin at the arm's own pose
+    (Leg.trim_to: the arm's pose, then the leg's way-points after its nearest point), so the teacher's first command
+    is one look-ahead from the arm. ⚠️ Without it the first command sits on the leg, a median 7.4 norm units from the
+    arm in the v8 trial's 25 kept rescues and 7.8 in v7's 80 slide-ins (1.6 in a plain teacher episode;
+    outputs/notes/2026-12-02_v8_dagger/first_frame_jump.py), and the sag integrator starts on that whole offset.
+    Replayed 2026-12-03 on 38 scenes of the v8 trial, off / "leg" / "straight" (same notes, three_ways.py):
+    takeovers that never reach the close 8 / 1 / 0, first command 5.5 / 0.1 / 0.1 norm units (median), the jaw's
+    largest move in one frame 19 / 2 / 1 mm, the jaw drawn 10 mm or more away from the stalk before it comes in
+    20 / 12 / 4. ⚠️ The 38 scenes were picked by the trial's outcome.
+    The recorder's keep verdict on replays (--dry-keep, 2026-12-03, nothing stored; outputs/notes/
+    2026-12-02_v8_dagger/keep_check.py), off / "leg" / "straight": 21 / 35 / 35 would be kept on the trial's 80 scenes
+    (⚠️ they hold the 38 above), 21 / 30 / 32 on 74 fresh ones (the round's part p00); there, scene by scene against
+    off, "straight" keeps 11 more and loses none. First recorded with: the round's second take (2026-12-03,
+    krish5831/blush_sim_teacher_v8_straight_pNN, "straight").
+    ⚠️ Not cured by this alone: with the pads on the truss at the hand-over the arm can end past the leg's end; the
+    sag correction then builds up ALONG the path until it cancels the look-ahead, and the arm walks back to the
+    leg's start and stays (TrussTeacher.sag_cross_only has the mechanism; 3 of 90 "leg"/"straight" slide-in
+    takeovers on the trial's 80 scenes, 0 of 75 on the 74 fresh ones). --cross-sag is the fix for that, off by
+    default. The other 6 of the 9 freezes in those 165 takeovers are an arm jammed against the truss (in 5 an arm
+    part other than the pads touches it at the hand-over): it does not move at all, and nothing here cures that."""
     q = np.asarray(state_norm, float)[:5]
     k = [g.name for g in T.legs].index(name)
     g = T.legs[k]
     T.i, T.n_in_leg, T.stall, T.q_prev = k, 0, 0, None
-    T.s = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+    if from_here and g.W is not None:
+        recut_leg(g, q, from_here)           # this scene's teacher only: a new one is planned per scene
+        T.s = 0.0
+    else:
+        T.s = 0.0 if g.W is None else g.project(q, 0.0, g.L)
     T.I = np.zeros(5)
     return g.name
+
+
+SLIDE_CHECK_POINTS = 8    # --slide-unless-blocked: way-points along the rest of the slide_in leg (guess, unverified;
+#                           each segment is still checked in rrt.Checker's own small steps)
+
+
+def slide_clear(T, state_norm, target, from_here=None):
+    """--slide-unless-blocked (v8 DAgger round, K7 2026-12-02): can the teacher slide in from where the policy left the
+    arm? Every pose on the way, from the arm's pose onto the slide_in leg (its nearest point, where resync_leg puts
+    the teacher) and along the rest of the leg, in rrt.STEP steps, is checked with the teacher's own planning check
+    (T.chk with its clearances T.kw: the rig and the plant, the neighbours' and the target's own fruit, the arm
+    itself). Blocked = something NEW: what the arm already touches where it stands is allowed (it is there; the
+    planner's model also flagged a pose the physics holds, "self: upper_arm / wrist_camera_mount"), and so is the
+    target's own peduncle, which the jaw must reach to cut. ⚠️ Without those two the smoke test of 2026-12-02 blocked
+    8 of 9 rescues (7 on the target's own peduncle). Returns (True, None) or (False, what blocked).
+    from_here (--join-from-here leg / straight): the way checked is the one resync_leg will drive, the leg re-cut to
+    begin at the arm's pose by recut_leg, way-point by way-point (on a copy: the teacher's own leg is left alone here).
+    Its two answers on replays (2026-12-03): "free" 38 of 38 in both modes on the trial's scenes; on the 4 scenes the
+    v8 round dropped as blocked, "leg" blocked 2 of 4 and "straight" 2 of 3 (the same blockers as the old check),
+    and where it said "free" the truss ended in the crate (notes: "The four blocked scenes"). n = 4."""
+    g = T.legs[[x.name for x in T.legs].index("slide_in")]
+    q = np.asarray(state_norm, float)[:5]
+    rad = lambda qn: T.fm.norm_to_rad(np.r_[np.asarray(qn, float)[:5], 0.0])[:5]   # noqa: E731
+    allowed = set(T.chk.hits(rad(q), **T.kw)) | {f"{target}_peduncle"}
+    if from_here and g.W is not None:
+        g = copy.deepcopy(g)
+        recut_leg(g, q, from_here)
+        pts = [rad(w) for w in g.W]
+    else:
+        s0 = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+        pts = [rad(q)] + [rad(g.point(s)) for s in np.linspace(s0, g.L, SLIDE_CHECK_POINTS)]
+    for qa, qb in zip(pts[:-1], pts[1:]):
+        n = max(2, int(np.ceil(np.abs(qb - qa).max() / rrt.STEP)) + 1)
+        for u in np.linspace(0.0, 1.0, n)[1:]:
+            new = set(T.chk.hits(qa + (qb - qa) * u, **T.kw)) - allowed
+            if new:
+                return False, "the slide: " + ", ".join(sorted(new))[:100]
+    return True, None
 
 
 def main():
@@ -372,6 +465,23 @@ def main():
                          "cut and while the jaw is more than NOISE_NEAR_M from the cut point; a fresh seed per scene")
     ap.add_argument("--ensemble", type=float, default=None, help="override temporal_ensemble_coeff (ACT)")
     ap.add_argument("--n-action-steps", type=int, default=None, help="override n_action_steps (ACT, no ensembling)")
+    # v8 step 0 (K7 2026-12-02): the same policy played differently (plan_exec.py; off = ACT's own select_action)
+    ap.add_argument("--inference-delay", type=int, default=None, metavar="D",
+                    help="ask for the next plan when D actions of the current one are left; it starts at its own "
+                         "D-th action (its first D were meant for frames already gone); the arm holds still for "
+                         "the first D frames of a scene. Needs N + D <= chunk_size and D <= N (N = "
+                         "--n-action-steps). D 3 = 100 ms at 30 fps. D 0 plays exactly as without the option")
+    ap.add_argument("--refine-aim", type=int, default=None, metavar="K",
+                    help="once a new plan holds the close (the jaw command falls below plan_exec.CLOSE_CMD after "
+                         "the jaw was at OPEN_CMD or more, scripts/last_look.py's rule), plan again every K frames "
+                         "and swap only the arm joints of the queued actions for the new plan's; stops once the "
+                         "close is played (the rest of the queue then plays as it stands); arms only before the "
+                         "cut (⚠️ the simulator's cut flag: a real arm needs its own signal). Not with "
+                         "--inference-delay or --ensemble")
+    ap.add_argument("--refine-mode", choices=("keep", "no-later"), default=None,
+                    help="--refine-aim's jaw: keep = the jaw of the plan that scheduled the close (default); "
+                         "no-later = before the scheduled close the more closed of that plan and the newest one, "
+                         "from it on the scheduling plan's (the close may come earlier, never later)")
     # post-mortem 2026-11-20: take the inference-mode stretch out of the answers (fix_inference), no training
     ap.add_argument("--unstretch", type=float, default=None,
                     help="pull the arm joints' commands toward the output layer's offset by this factor (1.04 "
@@ -453,6 +563,39 @@ def main():
                          "the teacher slides on from there (jaw open, lines up, closes) instead of TrussTeacher.rejoin's "
                          "back-out to the standoff. DAgger trial 2026-11-29: half the stuck hand-overs were an open jaw "
                          "hovering 2-3 cm short, a normal approach picture whose label elsewhere is 'go in'")
+    # v8 DAgger round (K7 2026-12-02: "record the dagger round"; report "Where v7 fails and the v8 plan", item 2)
+    ap.add_argument("--wait-mm", type=float, default=None,
+                    help="--trigger failing: also take over when the jaw's cut point stays within this many mm of the "
+                         "cut point for --wait-s seconds without a close started (rescue.Gate's 'waited' rule)")
+    ap.add_argument("--wait-s", type=float, default=2.0,
+                    help="--wait-mm's time (guess 2.0, to be checked with --teacher-drives: rescue rows log the "
+                         "longest wait as wait_near_max_s)")
+    ap.add_argument("--slide-unless-blocked", action="store_true",
+                    help="with --slide-on-mm: within that many mm of the stalk (before the cut) the teacher ALWAYS "
+                         "slides in when slide_clear() finds the way free (contact with the target is allowed); when "
+                         "it is blocked the scene is abandoned (not recorded) instead of the back-off rejoin, so no "
+                         "rescue begins by backing off near the stalk (v7's round: 211 of 300 did)")
+    ap.add_argument("--join-from-here", nargs="?", const="leg", default=None, choices=("leg", "straight"),
+                    help="with --slide-on-mm: a slide takeover starts at the arm's own pose (the slide_in leg is "
+                         "re-cut to begin where the arm stands, resync_leg from_here) instead of jumping onto the "
+                         "leg's nearest point. Off = v7's round, the v8 trial and the v8 round's first take. "
+                         "Replays 2026-12-03, off / leg / straight: on 38 picked scenes frozen slides 8 / 1 / 0, first "
+                         "command 5.5 / 0.1 / 0.1, the jaw drawn 10 mm+ away first 20 / 12 / 4; on 74 fresh scenes "
+                         "21 / 30 / 32 would be kept (resync_leg). 'leg' (the default with the flag): onto the leg's "
+                         "way-points after its nearest point; 'straight': a straight joint-space line to the leg's "
+                         "end (recut_leg), the v8 round's second take")
+    ap.add_argument("--cross-sag", action="store_true",
+                    help="--hybrid: the teacher's sag correction counts only the error sideways to its path "
+                         "(TrussTeacher.sag_cross_only, where the reason and the numbers are). Off = as every "
+                         "recording so far. Meant for takeovers with --join-from-here: there the correction's part "
+                         "along the path could cancel the look-ahead and walk the arm back to the leg's start "
+                         "(3 of 90 replayed slide-in takeovers, 2026-12-03). ⚠️ With --teacher-drives it holds for "
+                         "the whole teacher episode")
+    ap.add_argument("--record-like", default=None, metavar="REPO_ID",
+                    help="--record: check and store the recording like this local dataset (its features and picture "
+                         "storage) instead of the checkpoint's own: a policy trained on a shrunk dataset (v7_s5, "
+                         "320x240) records full size like dataset v6 (krish5831/blush_sim_teacher_v6, 640x480); shrink "
+                         "the parts afterwards with scripts/downsample_dataset.py")
     ap.add_argument("--teacher-lineup", action="store_true",
                     help="the teacher closes only once the stalk is lined up in the jaw (truss_teacher.V7_ALIGN), as "
                          "dataset v7's teacher does")
@@ -460,6 +603,11 @@ def main():
                     help="--record: end the scene, no rescue, when the gate fires on harm before the cut (the judge "
                          "rejects a neighbour moved 15 mm anyway), with a fruit already off, or after the cut with the "
                          "stalk out of the jaw")
+    ap.add_argument("--dry-keep", action="store_true",
+                    help="a replay with the recorder's verdict: without --record, a scene with a hand-over runs on "
+                         "to the teacher's end as a recording does (not just until the truss is in the crate) and "
+                         "generate_truss.judge's keep verdict is logged per scene (would_keep, would_keep_why). "
+                         "Nothing is stored. For comparing takeovers without recording (2026-12-03)")
     ap.add_argument("--teacher-drives", action="store_true",
                     help="--trigger failing's false-alarm check: the teacher plays every scene from the start and the "
                          "gate only logs when it would have fired (it must not, on the teacher)")
@@ -532,8 +680,20 @@ def main():
         sys.exit("--record needs --hybrid --rejoin (it records the teacher's finish)")
     if a.trigger == "failing" and not (a.hybrid and a.rejoin) or a.teacher_drives and a.trigger != "failing":
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
+    if a.join_from_here and a.slide_on_mm is None:
+        sys.exit("--join-from-here belongs to --slide-on-mm (the slide takeover)")
+    if a.cross_sag and not a.hybrid:
+        sys.exit("--cross-sag changes the teacher that takes over: it needs --hybrid")
+    if a.dry_keep and (a.record or not (a.hybrid and a.rejoin)):
+        sys.exit("--dry-keep is the recorder's verdict WITHOUT a recording: --hybrid --rejoin, no --record")
     if a.pre_close_mm is not None and a.trigger != "failing":
         sys.exit("--pre-close-mm belongs to --trigger failing (--hybrid --rejoin)")
+    if (a.wait_mm is not None or a.slide_unless_blocked) and a.trigger != "failing":
+        sys.exit("--wait-mm / --slide-unless-blocked belong to --trigger failing (--hybrid --rejoin)")
+    if a.slide_unless_blocked and a.slide_on_mm is None:
+        sys.exit("--slide-unless-blocked needs --slide-on-mm (how near the stalk it slides in)")
+    if a.record_like is not None and not a.record:
+        sys.exit("--record-like belongs to --record")
     if a.teacher_lineup:
         tt.V7_ALIGN = True
     if a.trigger in ("cut", "crate") and not a.hybrid:
@@ -544,6 +704,12 @@ def main():
         sys.exit("--handoff-mm takes one radius or two (a range)")
     if a.finisher is not None and (not a.hybrid or a.rejoin or a.replan or a.record):
         sys.exit("--finisher needs --hybrid and takes the teacher's place: no --rejoin, --replan or --record")
+    if a.refine_mode is not None and a.refine_aim is None:
+        sys.exit("--refine-mode belongs to --refine-aim")
+    if (a.inference_delay is not None or a.refine_aim is not None) and a.ensemble is not None:
+        sys.exit("--inference-delay / --refine-aim play ACT's chunks; --ensemble plans every frame instead")
+    if a.refine_aim is not None and a.inference_delay:
+        sys.exit("--refine-aim with --inference-delay is not defined (plan_exec.py)")
     seeds = None
     if a.seeds_from is not None:
         rows = [json.loads(ln) for ln in a.seeds_from.expanduser().read_text().splitlines() if ln.strip()]
@@ -578,6 +744,34 @@ def main():
         over.update(temporal_ensemble_coeff=None, n_action_steps=a.n_action_steps)
     policy, pre, post, pcfg = load_policy(policy_path, device, meta, over)
     infer = fix_inference(policy, a.unstretch, a.mc_dropout, a.fix_from) if (a.unstretch or a.mc_dropout) else None
+    ex, ex_label = None, None             # --inference-delay / --refine-aim: plan_exec.Executor plays the chunks
+    if a.inference_delay is not None or a.refine_aim is not None:
+        if features["action"]["names"][plan_exec.JAW] != "gripper.pos":
+            sys.exit(f"⚠️ the action's channel {plan_exec.JAW} is {features['action']['names'][plan_exec.JAW]}, "
+                     "not gripper.pos: plan_exec.py's channel layout does not fit this dataset")
+        # the jaw's robot command of a normalised value: the postprocessor's un-normalisation is affine per channel
+        # (MEAN_STD), so read it off two points rather than assume the formula
+        with torch.inference_mode():
+            dim = int(features["action"]["shape"][0])
+            j0 = float(post(torch.zeros(1, dim, device=device))[0, plan_exec.JAW])
+            j1 = float(post(torch.ones(1, dim, device=device))[0, plan_exec.JAW])
+        if j1 <= j0:
+            sys.exit("⚠️ the jaw's un-normalisation is not increasing: plan_exec's 'more closed' would flip")
+        if getattr(pcfg, "temporal_ensemble_coeff", None) is not None:
+            sys.exit("⚠️ this checkpoint ensembles (temporal_ensemble_coeff): plan_exec plays chunks; pass "
+                     "--n-action-steps to switch ensembling off")
+        try:
+            ex = plan_exec.Executor(lambda b: policy.predict_action_chunk(b), int(pcfg.n_action_steps),
+                                    int(pcfg.chunk_size), a.inference_delay or 0, a.refine_aim,
+                                    a.refine_mode or "keep", lambda x, j0=j0, s=j1 - j0: j0 + s * x)
+        except ValueError as e:
+            sys.exit(f"⚠️ {e}")
+        ex_label = ", ".join(x for x in (
+            f"inference delay {a.inference_delay} frames" if a.inference_delay is not None else "",
+            f"aim refined every {a.refine_aim} frames near the close ({a.refine_mode or 'keep'})"
+            if a.refine_aim is not None else "") if x)
+        print(f"plays {pcfg.n_action_steps} of {pcfg.chunk_size} planned actions per plan; {ex_label}; jaw command "
+              f"= {j0:.3f} + {j1 - j0:.3f} x the normalised value", flush=True)
     pics_label = ", ".join(x for x in (
         "first plan from the recorded frame" if a.start_frame == "recorded" else "",
         f"first plan with claw picture {a.start_claw.stem}" if a.start_claw is not None else "",
@@ -596,7 +790,8 @@ def main():
         clip_lim = (np.asarray(meta.stats["action"]["min"], float), np.asarray(meta.stats["action"]["max"], float))
         print(f"commands clipped to the training data's range: {np.round(clip_lim[0], 1).tolist()} .. "
               f"{np.round(clip_lim[1], 1).tolist()}", flush=True)
-    infer = ", ".join(x for x in (infer, pics_label) if x) or None    # one label: the tables give each its own row
+    # one label: the tables give each its own row
+    infer = ", ".join(x for x in (infer, pics_label, ex_label) if x) or None
     if infer:
         print(f"⚠️ inference changed: {infer}", flush=True)
     wants_env = OBS_ENV_STATE in getattr(pcfg, "input_features", {})
@@ -625,14 +820,24 @@ def main():
               f"numbers: {fin_env}; n_action_steps {getattr(fcfg, 'n_action_steps', None)}, temporal ensembling "
               f"{getattr(fcfg, 'temporal_ensemble_coeff', None)}", flush=True)
 
-    def act_of(pol, pre_, post_, wants, obs, env):
-        """One action of a trained policy (the approach policy, or the finisher) for this observation."""
+    def act_of(pol, pre_, post_, wants, obs, env, ex_=None, cut=False):
+        """One action of a trained policy (the approach policy, or the finisher) for this observation. ex_: the
+        approach policy's plan_exec.Executor (--inference-delay / --refine-aim) plays the chunks instead of ACT's own
+        select_action; cut: the target is cut (the refiner arms only before the cut)."""
         frame = build_dataset_frame(obs_feats, rop(obs), prefix=OBS_STR)
         if wants:
             frame[OBS_ENV_STATE] = env
         with torch.inference_mode():
             x = prepare_observation_for_inference(frame, device, gt.TASK, robot.name)
-            return make_robot_action(post_(pol.select_action(pre_(x))), features)
+            if ex_ is None:
+                return make_robot_action(post_(pol.select_action(pre_(x))), features)
+            act = ex_.select_action(pre_(x), cut=cut)
+            if act is not None:
+                return make_robot_action(post_(act), features)
+        # --inference-delay, a scene's first D frames: no plan has arrived yet, so the arm keeps the goals it holds
+        # (as the start guard's "not started" in the holds below)
+        return dict(zip((f"{j}.pos" for j in expert.arm_map.JOINTS),
+                        (float(v) for v in robot.fm.rad_to_norm(robot.d.ctrl[robot.uidx])), strict=True))
 
     def shifted(obs):
         """--img-shift: the observation with those cameras' frames moved (black where empty), else obs itself."""
@@ -678,11 +883,25 @@ def main():
             dec = decode_video_frames(str(v), [0.0], 1e-3, backend="pyav", return_uint8=True)
             return dec[0].permute(1, 2, 0).numpy()
 
-    def plan_pictures(pol, obs, seed, first):
+    def plan_shapes_ok(o):
+        """--inference-delay / --refine-aim plan in frames where ACT's own queue would not: every plan's pictures
+        must be what the policy was trained on (through the dataset's encoding, shrunk by --img-scale), never a raw
+        render by mistake. Raises otherwise; returns o."""
+        for c in plan_cams:
+            want = tuple(pcfg.input_features[f"observation.images.{c}"].shape[1:])
+            got = tuple(np.asarray(o[c]).shape[:2])
+            if got != want:
+                raise RuntimeError(f"⚠️ the plan's {c} picture is {got}, the policy was trained on {want}")
+        return o
+
+    def plan_pictures(pol, obs, seed, first, cut=False):
         """--start-frame / --start-claw / --codec-still: the observation the policy plans from. Only when this call
-        makes a new plan (ACT's queue of commands is empty); otherwise, and without those options, obs itself."""
-        if not (pics_label or store_same) or len(getattr(pol, "_action_queue", ())) > 0:
-            return obs
+        makes a new plan (ACT's queue of commands is empty; with --inference-delay / --refine-aim, plan_exec's
+        plans_now); otherwise, and without those options, obs itself. cut: the target is cut (for plans_now)."""
+        plans = (ex.plans_now(cut) if ex is not None and pol is policy
+                 else len(getattr(pol, "_action_queue", ())) == 0)
+        if not (pics_label or store_same) or not plans:
+            return plan_shapes_ok(obs) if ex is not None and pol is policy and plans else obs
         o, given = dict(obs), set()
         if first and rec0 is not None:
             o.update(rec0(seed))
@@ -700,7 +919,7 @@ def main():
                     o[c] = picture_store.through_encoder(np.asarray(o[c]), cfg=store_cfg)
                     if a.img_scale:
                         o[c] = scaled_picture(o[c], c)
-        return o
+        return plan_shapes_ok(o) if ex is not None and pol is policy else o
 
     def scaled_picture(img, cam):
         """--img-scale: img (already through the dataset's encoder) as a downsampled dataset stores it."""
@@ -734,17 +953,24 @@ def main():
             aggregate_pipeline_dataset_features(pipeline=rop, initial_features=create_initial_features(
                 observation=robot.observation_features), use_videos=True))
         rfeat[OBS_ENV_STATE] = {"dtype": "float32", "shape": [len(ttg.ENV_NAMES)], "names": ttg.ENV_NAMES}
-        same = lambda k, v: (v["dtype"], list(v["shape"])) == (features[k]["dtype"], list(features[k]["shape"]))  # noqa: E731
-        diff = [k for k, v in rfeat.items() if k not in features or not same(k, v)]
+        # --record-like: check and store like another local dataset (a shrunk policy recording full size)
+        r_feats, r_gated, r_store, r_name = features, gated, store_cfg, train_ds
+        if a.record_like is not None:
+            r_meta = LeRobotDatasetMetadata(a.record_like, root=HF_LEROBOT_HOME / a.record_like)
+            r_feats, r_name = r_meta.features, a.record_like
+            r_gated = picture_store.stored_with_gate(r_meta.root, r_feats)
+            r_store = picture_store.encoder_of(r_feats) if r_gated else None
+        same = lambda k, v: (v["dtype"], list(v["shape"])) == (r_feats[k]["dtype"], list(r_feats[k]["shape"]))  # noqa: E731
+        diff = [k for k, v in rfeat.items() if k not in r_feats or not same(k, v)]
         if diff:
             robot.disconnect()
-            sys.exit(f"⚠️ --record: features {diff} differ from {train_ds}'s (nothing was written)")
+            sys.exit(f"⚠️ --record: features {diff} differ from {r_name}'s (nothing was written)")
         # stored as the checkpoint's dataset is (the two get merged): its frame-independent setting with a picture
         # gate, or AV1 as before for a dataset from before picture_store.py
         ds = LeRobotDataset.create(a.record, expert.FPS, root=HF_LEROBOT_HOME / a.record, robot_type=robot.name,
                                    features=rfeat, use_videos=True, image_writer_threads=4,
-                                   rgb_encoder=store_cfg if gated else RGBEncoderConfig(vcodec="libsvtav1"))
-        rec_gate = picture_store.Gate(plan_cams, cfg=store_cfg) if gated else None
+                                   rgb_encoder=r_store if r_gated else RGBEncoderConfig(vcodec="libsvtav1"))
+        rec_gate = picture_store.Gate(plan_cams, cfg=r_store) if r_gated else None
         rec_obs_feats = {k: v for k, v in ds.features.items() if k != OBS_ENV_STATE}
         print(f"recording the teacher's finish into {HF_LEROBOT_HOME / a.record}", flush=True)
     out_dir = a.log_dir if a.log_dir is not None else HERE.parent / "outputs" / "eval"
@@ -777,11 +1003,14 @@ def main():
                   f"stalk {t_info['r'] * 2000:.1f} mm), box from {robot._box_info['source']}", flush=True)
             env = robot.env_state()
             policy.reset()
+            if ex is not None:
+                ex.reset()
             T, handed, t_hand, mm_hand, leg_hand, replan_why = None, None, None, None, None, None
             if a.hybrid:                               # the teacher's plan, from the start frame as in the recordings
                 try:
                     T = tt.TrussTeacher(robot.m, robot.d, robot.info, k).plan()
                     T.reset()
+                    T.sag_cross_only = a.cross_sag
                 except tx.PlanError as e:
                     print(f"  seed {seed}: skip, --hybrid and the teacher has no plan ({e})", flush=True)
                     continue
@@ -818,7 +1047,8 @@ def main():
             aim_best_d, grip_open = np.inf, False
             frames, cc, n_clip = 0, CleanCut(), 0
             watch = gt.Watch(robot)
-            gate = rescue.Gate(robot, k, T, watch) if a.trigger == "failing" else None
+            gate = (rescue.Gate(robot, k, T, watch, wait=None if a.wait_mm is None else (a.wait_mm, a.wait_s))
+                    if a.trigger == "failing" else None)
             why_fail, t_fail, false_alarm, where_hand = None, None, None, None
             pc_open, pre_close, abandoned = False, None, None        # --pre-close-mm / --abandon-unkeepable
             t0, t_crate, gave_up = robot.d.time, None, False
@@ -885,6 +1115,7 @@ def main():
                             try:
                                 T2 = tt.TrussTeacher(robot.m, robot.d, robot.info, k).plan()
                                 T2.reset()
+                                T2.sag_cross_only = a.cross_sag
                             except tx.PlanError as e:
                                 replan_why = str(e)[:120]
                         if finisher is not None or a.rejoin:
@@ -902,8 +1133,10 @@ def main():
                         break
                     cmd = T.act([obs[f"{j}.pos"] for j in expert.arm_map.JOINTS])
                 else:
-                    cmd = act_of(policy, pre, post, wants_env, plan_pictures(policy, shifted(obs), seed, frames == 0),
-                                 env)
+                    cut_now = robot.cutters[k].cut_t is not None
+                    cmd = act_of(policy, pre, post, wants_env,
+                                 plan_pictures(policy, shifted(obs), seed, frames == 0, cut=cut_now), env,
+                                 ex_=ex, cut=cut_now)
                     cmd, n_c = clip_cmd(cmd, clip_lim)
                     n_clip += n_c
                 dist = float(np.linalg.norm(jaw_pt - p_cut))
@@ -946,6 +1179,18 @@ def main():
                     # (post-mortem 2026-11-20: the policy's arm ends its turn about 3 deg short of the stalk).
                     w_now["cmd"] = [round(float(cmd[f"{j}.pos"]), 2) for j in expert.arm_map.JOINTS]
                     w_now["q"] = [round(float(obs[f"{j}.pos"]), 2) for j in expert.arm_map.JOINTS]
+                    if (handed is not None or a.teacher_drives) and finisher is None:
+                        # the teacher's leg in this frame and how far along its path (0-1; None on a held pose).
+                        # Added 2026-12-02: 7 of the v8 DAgger trial's 48 rescues sat with the jaw open until the
+                        # 45 s limit and the log could not say in which leg (traces before that date don't have it)
+                        g_t = T.legs[min(T.i, len(T.legs) - 1)]
+                        w_now["leg"] = g_t.name
+                        w_now["leg_s"] = None if g_t.W is None else round(float(T.s / max(g_t.L, 1e-9)), 3)
+                        w_now["sag_I"] = [round(float(v), 2) for v in T.I]     # the sag integrator, norm units
+                        if g_t.W is not None:                                  # the leg's length and look-ahead
+                            w_now["leg_L"], w_now["leg_lead"] = round(float(g_t.L), 2), round(float(g_t.lead), 3)
+                    if ex is not None:     # --inference-delay / --refine-aim: "plan" / "refresh" in this frame
+                        w_now["plan"] = ex.last if handed is None else None
                     if robot.cutters[k].cut_t is None:
                         p_s = ts.cut_target_now(t_info, robot.d, robot.m, robot.cut_u)[0]
                         w_now["stalk_mm"] = (p_s * 1000).round(1).tolist()
@@ -975,7 +1220,8 @@ def main():
                                 why = f"pre-close: closing with the stalk {-og[2]:.1f} mm short in the jaw"
                     if why is None:
                         why = gate.step(robot.d.time - t0,
-                                        robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip)
+                                        robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip,
+                                        jaw_cmd=float(cmd["gripper.pos"]))
                     if why is not None and a.teacher_drives:
                         false_alarm = dict(why=why, t=round(robot.d.time - t0, 2))   # logged, nothing switches
                         print(f"  ⚠️ the gate would have fired on the teacher at {false_alarm['t']} s: {why}",
@@ -996,15 +1242,25 @@ def main():
                             abandoned = why                  # no rescue: the judge would reject it
                             print(f"  ✋ no rescue at {t_fail} s ({why})", flush=True)
                             break
-                        if pre_close is not None:            # the policy is closing short: slide on, jaw open
+                        # --slide-unless-blocked: near the stalk the rescue slides in or there is none (no back-off)
+                        near_slide = (a.slide_unless_blocked and pre_close is None and robot.cutters[k].cut_t is None
+                                      and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm)
+                        if near_slide:
+                            clear_, blocked_ = slide_clear(T, st_norm, t_info["name"],
+                                                           from_here=a.join_from_here)
+                            if not clear_:
+                                abandoned = f"blocked: {blocked_} ({why})"
+                                print(f"  ✋ no rescue at {t_fail} s ({abandoned})", flush=True)
+                                break
+                        if pre_close is not None or near_slide:   # closing short / near and clear: slide on, jaw open
                             T.reset()
-                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in", from_here=a.join_from_here)
                         elif (robot.cutters[k].cut_t is None and a.slide_on_mm is not None
                               and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm and where_hand["arm_contacts"] == 0
                               and T.chk.free(T.fm.norm_to_rad(np.r_[np.asarray(st_norm, float)[:5], 0.0])[:5],
                                              **T.kw)):
                             T.reset()                        # near and clear: slide on, as the v7 wobble's teacher
-                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in", from_here=a.join_from_here)
                         elif robot.cutters[k].cut_t is None:
                             try:
                                 leg_hand = "rejoin:" + T.rejoin(st_norm)
@@ -1023,8 +1279,9 @@ def main():
                 if t_crate is None and ts.in_crate(robot.info, robot.d, robot.m, k):
                     t_crate = t
                     print(f"  🍅 truss in the crate at {t:.1f} s", flush=True)
-                # --record: the teacher's return home stays in the episode (it ends with T.done above)
-                if t_crate is not None and t - t_crate > AFTER_CRATE_S and (ds is None or handed is None):
+                # --record (and --dry-keep): the teacher's return home stays in the episode (it ends with T.done above)
+                if t_crate is not None and t - t_crate > AFTER_CRATE_S and (
+                        (ds is None and not a.dry_keep) or handed is None):
                     break
                 if vid is not None:
                     vid.add(obs, f"scene {n}/{a.scenes}  seed {seed}  t {t:4.1f} s  closest {closest * 1000:.0f} mm")
@@ -1066,6 +1323,8 @@ def main():
                 rec.update(cue_shift=a.cue_shift, cue_shift_what=a.cue_shift_what, img_shift=a.img_shift)
             if a.img_scale:
                 rec["img_scale"] = a.img_scale
+            if ex is not None:     # proof the option was live: plans, refreshes, each arming's planned/played close
+                rec["plays"] = ex.scene_summary()
             if a.hybrid:
                 rec.update(handoff_radius_mm=round(r_hand * 1000, 1), handoff_from=a.handoff_from,
                            neighbours_at_handoff_mm=nb_hand, trigger=a.trigger,
@@ -1078,7 +1337,8 @@ def main():
                            plan_drop_s=None if gate.plan_drop_s is None else round(gate.plan_drop_s, 2),
                            cut_t=None if gate.t_cut is None else round(gate.t_cut, 2),
                            rescue_kind=None if why_fail is None else why_fail.split(":")[0],
-                           pre_close_off_grip_mm=pre_close, abandoned=abandoned)
+                           pre_close_off_grip_mm=pre_close, abandoned=abandoned,
+                           wait_near_max_s=None if gate.wait is None else round(gate.near_max_s, 2))
             if ds is not None:
                 # ⚠️ judge's fruit-off message names legs by T.phases, which restart at the hand-over: the leg named
                 # can be wrong there; the verdict isn't
@@ -1098,6 +1358,13 @@ def main():
                 rec.update(recorded=kept_ok, record_why=why_rec, record_frames=n_rec)
                 print(f"  {'💾 kept as episode ' + str(kept - 1) if kept_ok else '🗑 not kept: ' + why_rec}"
                       f" ({n_rec} frames from the hand-over; {kept} kept)", flush=True)
+            elif a.dry_keep:   # the same verdict as above, nothing stored
+                would, why_w = (False, "no hand-over") if handed is None else gt.judge(robot, T, t0, watch)
+                if would and not T.done:
+                    would, why_w = False, "the teacher didn't finish in the episode"
+                rec.update(would_keep=would, would_keep_why=why_w)
+                print(f"  {'🧪 would be kept' if would else '🧪 would not be kept: ' + why_w} (--dry-keep: nothing "
+                      f"stored)", flush=True)
             results.append(rec)
             log.write(json.dumps(rec) + "\n"); log.flush()
             verdict = ("✅ success" if ok else
@@ -1111,12 +1378,20 @@ def main():
                 vid.close()
             print(f"  {verdict}  (neighbours moved {watch.max * 1000:.0f} mm, {frames} frames)   "
                   f"[{sum(r['success'] for r in results)}/{len(results)} so far]", flush=True)
+            if ex is not None:
+                fs = lambda f: "-" if f is None else f"{f / expert.FPS:.2f} s"   # noqa: E731
+                print(f"  plays: {ex.plans} plans, {ex.refreshes} refreshes" + "".join(
+                    f"; armed {fs(e['armed'])}, close planned {fs(e['close_planned'])}, played "
+                    f"{fs(e['close_played'])} ({e['refreshes']} refreshes, ended: {e['ended']})"
+                    for e in ex.events), flush=True)
         for i in range(0 if quit_ else a.holds):
             seed = a.hold_seed_start + i
             robot.new_scene(seed, log=False, hold=True)
             obs = robot.get_observation()
             env = robot.env_state()
             policy.reset()
+            if ex is not None:
+                ex.reset()
             start = np.asarray(robot._present_norm(), float)
             watch, t0, moved, first = gt.Watch(robot), robot.d.time, 0.0, True
             # the start guard (post-mortem 5.9): the cue the policy would be given has no target box, so the policy
@@ -1133,7 +1408,8 @@ def main():
                     robot.send_action(home)
                 else:
                     o_plan = obs if rec0 is not None else plan_pictures(policy, obs, seed, first)
-                    robot.send_action(clip_cmd(act_of(policy, pre, post, wants_env, o_plan, env), clip_lim)[0])
+                    robot.send_action(clip_cmd(act_of(policy, pre, post, wants_env, o_plan, env, ex_=ex),
+                                               clip_lim)[0])
                 first = False
                 obs = robot.get_observation()
                 watch.step()
@@ -1188,12 +1464,22 @@ def main():
                            start_guard=a.start_guard, guard_fired=len(guards),
                            guard_fired_ok=sum(r["success"] for r in guards), pictures_through_encoder=store_same,
                            img_scale=a.img_scale)   # the policy's pictures shrunk (--img-scale), None = full size
+            if ex is not None:                         # v8 step 0: how the chunks were played
+                summary.update(inference_delay=a.inference_delay, refine_aim=a.refine_aim,
+                               refine_mode=(a.refine_mode or "keep") if a.refine_aim is not None else None,
+                               chunk_size=pcfg.chunk_size, plans=sum(r["plays"]["plans"] for r in results),
+                               refreshes=sum(r["plays"]["refreshes"] for r in results),
+                               scenes_armed=sum(bool(r["plays"]["events"]) for r in results))
             if a.hybrid and a.trigger == "failing":    # DAgger-style: who did the work
                 alone_ok = [r for r in results if not r.get("rescued")]
                 resc = [r for r in results if r.get("rescued")]
                 summary.update(rescued=len(resc), rescued_ok=sum(r["success"] for r in resc),
                                on_its_own=len(alone_ok), on_its_own_ok=sum(r["success"] for r in alone_ok),
-                               false_alarms=sum(r.get("false_alarm") is not None for r in results))
+                               false_alarms=sum(r.get("false_alarm") is not None for r in results),
+                               abandoned=sum(bool(r.get("abandoned")) for r in results),
+                               blocked=sum(str(r.get("abandoned") or "").startswith("blocked") for r in results))
+            if a.dry_keep:
+                summary.update(would_keep=sum(bool(r.get("would_keep")) for r in results))
             log.write(json.dumps(summary) + "\n")
             held = f"; holds {summary['holds_ok']}/{len(holds)}" if holds else ""
             if "rescued" in summary:
