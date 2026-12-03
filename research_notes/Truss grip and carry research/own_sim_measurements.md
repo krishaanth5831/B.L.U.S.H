@@ -1709,9 +1709,38 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   **The way-in check on the round's 4 blocked scenes** (`join_from_here/blocked4/`): old blocked 4 of 4 again (the
   round's answers), leg 2 of 4, straight 2 of 3 (one run reached another moment); where a changed check said
   "free" the teacher went in and the truss ended in the crate, neighbours moved 0.1-6.3 mm in all. n = 4.
-  ⚠️ Not measured: any effect on a trained policy. Kept or not: `--dry-keep` (dev 85b6441: the recorder's verdict
-  on a replay, nothing stored; 3 of 3 smoke scenes as the trial recorded them), running on the trial's 80 scenes
-  three ways (`outputs/notes/2026-12-02_v8_dagger/keep_check/`).
+  **Kept or not: `--dry-keep`** (dev 85b6441: `generate_truss.judge`'s verdict on a replay run on to the teacher's
+  end, nothing stored; 3 of 3 smoke scenes as the trial recorded them) on ALL 80 scenes the trial played, three
+  ways, 2026-12-03 08:26-09:29 (`outputs/notes/2026-12-02_v8_dagger/keep_check/`, reader `keep_check.py`, output
+  `keep_check/result.txt`). Recorded trial / old replayed / leg / straight:
+  kept or would be kept **25 / 21 / 35 / 35** of 80 (31 / 26 / 44 / 44 %; Wilson 95 % 22-42, 18-37, 33-55, 33-55);
+  takeovers 48 / 47 / 45 / 47; frozen to 45 s 7 / 9 / 2 / 3; dropped before a takeover 12 / 13 / 14 / 10 (none
+  "blocked"); policy alone 20 / 20 / 21 / 23. Not kept after a takeover: never cut 7 / 9 / 2 / 3 (= the frozen), a
+  servo at its force limit 4 / 4 / 1 / 2, never lined up 2 / 3 / 0 / 1, a neighbour over 15 mm 5 / 5 / 2 / 1, a
+  fruit off 4 / 4 / 4 / 3, truss not all in the crate 1 / 1 / 1 / 2. Every kept rescue is a slide-in.
+  - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
+    recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
+    (40 scenes) still 4 flips.
+  - **Paired** (only the first / only the second; exact sign test): old vs leg 2 / 16 (p 0.0013), old vs straight
+    3 / 17 (p 0.0026), recorded vs leg 2 / 12 (p 0.013), recorded vs straight 3 / 13 (p 0.021), leg vs straight
+    2 / 2. Same trigger within 0.1 s: old vs leg 0 / 14 of 42, old vs straight 2 / 14 of 41.
+  - **Source of the gain:** on the seeds only leg keeps (16) the old replay froze 7, stalled a servo 4, never lined
+    up 2, other 3; only straight (17): 8, 4, 2, other 3.
+  - **The kept rescues, hand-over to the close** (old 21 / leg 35 / straight 35): first command median 5.1 / 0.1 /
+    0.1 norm units (5 or more: 11 / 0 / 0); largest one-frame jaw move 15.8 / 2.2 / 1.5 mm; jaw-to-stalk grows 10
+    mm or more 9 / 9 / 2, with the stalk moved under 3 mm 9 / 8 / 0; arm touches the target before the close 21 /
+    27 / 9; a neighbour moved 5 mm or more after the hand-over 0 / 3 / 4 (three of them scenes where old froze,
+    with the same 6.4, 12.0, 12.5 mm in leg and straight; on the 18 seeds kept in all three most 4.7 / 4.9 / 7.3).
+  - ⚠️ **Left over: a start in contact.** Slide-in takeovers whose first teacher frame has an arm or pad contact
+    with the target: old 12 (1 frozen, 5 kept), leg 12 (2 frozen, 9 kept), straight 13 (3 frozen, 7 kept); without:
+    old 34 (8 frozen, 16 kept), leg 32 (0, 26), straight 33 (0, 28). The five frozen (leg 10600004, 089; straight
+    10600004, 018, 021): the command runs up to 4.4 norm units ahead of the held arm, `sag_I` to 4.2-4.4 (10600018:
+    the clamp, 6.0), and where the arm comes free it passes the lined-up pose (under 1 mm) without the leg ending
+    while `leg_s` runs back from 1.0 to 0. In 10600021 the leg mode is kept where straight froze: its first
+    way-points take the jaw 9 mm back out and the pad contacts are gone after 2 frames.
+  - **A second round, estimated from the round's timings** (935 job-minutes for 874 played scenes): at 44 % kept
+    about 680 played scenes for 300 rescues, 730 job-minutes, 4 to 6 h at 3 jobs. Not run.
+  ⚠️ Not measured: any effect on a trained policy. Replays: "would be kept", nothing recorded with either mode.
   **The jump in the round's own data** (`round_first_command.py`): first action against the state, median 6.5 norm
   units for the 277 slide-ins (196 at 5 or more, 67 at 10 or more), 1.7 for the 22 back-offs.
 - **The trial with step 1's policy** (the same 80 scenes): 34 takeovers against 48 (waited 15 against 36), 13 kept
