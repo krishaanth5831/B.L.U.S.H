@@ -1691,14 +1691,29 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   replays). With the sag integrator logged (`sag_check.py`, 5 of 7 froze again): in 4 it had taken the hand-over
   offset for sag and holds 0.5-1.1 norm units against a look-ahead of 0.64-0.90 per frame, command = arm; its clamp
   (6) is not needed for this. The fifth is an arm held by a contact.
-- **`--join-from-here`** (the slide leg re-cut to begin at the arm's pose, `Leg.trim_to`; default off; replays only,
-  NOTHING recorded with it). The same 38 scenes (13 failed + 25 kept of the trial), old against switch: frozen 8
-  against 1, cut 30 against 37, first command 5.5 against 0.1 norm units (most 40.3 against 0.7), largest one-frame
-  jaw move 19 against 2 mm, jaw first moves 10 mm or more away 16 of 30 against 12 of 37 (20 mm or more: 6 against
-  2). So the jump and 7 of 8 freezes go; a third still draw back 10 mm or more, smoothly (0.2 s). The freeze left
-  is an arm held by 4 contacts. ⚠️ Not measured: kept or not (replays do not record); its "way in is blocked"
-  answer (never occurred in the 38 replays; ⚠️ corrected 2026-12-03: the OLD check said "blocked" 0 times in the
-  first 340 takeovers but 4 times in the finished round, see the round below); any effect on a trained policy.
+- **`--join-from-here leg | straight`** (`sim/eval_truss.py`, dev e2e76c7; default off; replays only, NOTHING
+  recorded with it). Leg = the slide leg re-cut to begin at the arm's pose (`Leg.trim_to`); straight = the arm, then
+  the leg's last way-point only. The same 38 scenes (13 failed + 25 kept of the trial; picked by outcome), old /
+  leg / straight (`three_ways.py`): never reach the close 8 / 1 / 0; cut 30 / 37 / 38; in the crate 27 / 36 / 36;
+  first command 5.5 / 0.1 / 0.1 norm units (most 40.3 / 0.7 / 0.7); largest one-frame jaw move 19 / 2 / 1 mm;
+  jaw-to-stalk distance grows 10 mm or more before the close in 20 / 12 / 4, of which with the stalk itself moved
+  under 3 mm (the jaw drew back) 18 / 10 / 0; the same measure over the policy's own last 0.8 s 1 / 0 / 1; jaw
+  travelled 55 / 34 / 19 mm for a net 18; any arm contact with the target before the close 37 / 26 / 12; stalk
+  moved 5 mm or more 12 / 3 / 5 (never over 9). So both remove the jump and the freezes; only straight removes the
+  draw-back, and it cut all 38: the pull-back was not needed there. In about 11 of the 38 the two re-cut legs are
+  the same line (the arm already past the leg's last inner way-point).
+  ⚠️ Not cured: an arm held by contacts at the hand-over winds the sag integrator up to its clamp and the leg runs
+  backwards: 1 of 38 in each mode (leg 10600059 froze; straight 10600047 closed 8 mm short of the blade line, cut,
+  truss lost).
+  ⚠️ `arm_contacts` in the trace = the arm's contacts with the TARGET truss only (`rescue.truss_where`).
+  **The way-in check on the round's 4 blocked scenes** (`join_from_here/blocked4/`): old blocked 4 of 4 again (the
+  round's answers), leg 2 of 4, straight 2 of 3 (one run reached another moment); where a changed check said
+  "free" the teacher went in and the truss ended in the crate, neighbours moved 0.1-6.3 mm in all. n = 4.
+  ⚠️ Not measured: any effect on a trained policy. Kept or not: `--dry-keep` (dev 85b6441: the recorder's verdict
+  on a replay, nothing stored; 3 of 3 smoke scenes as the trial recorded them), running on the trial's 80 scenes
+  three ways (`outputs/notes/2026-12-02_v8_dagger/keep_check/`).
+  **The jump in the round's own data** (`round_first_command.py`): first action against the state, median 6.5 norm
+  units for the 277 slide-ins (196 at 5 or more, 67 at 10 or more), 1.7 for the 22 back-offs.
 - **The trial with step 1's policy** (the same 80 scenes): 34 takeovers against 48 (waited 15 against 36), 13 kept
   against 25 (8 slide-ins, 5 back-offs by the standoff), 7 frozen in each. About three times the scenes for each
   kept slide-in.
