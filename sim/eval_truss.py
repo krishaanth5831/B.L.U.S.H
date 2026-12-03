@@ -385,11 +385,18 @@ def resync_leg(T, state_norm, name, from_here=None):
     Replayed 2026-12-03 on 38 scenes of the v8 trial, off / "leg" / "straight" (same notes, three_ways.py):
     takeovers that never reach the close 8 / 1 / 0, first command 5.5 / 0.1 / 0.1 norm units (median), the jaw's
     largest move in one frame 19 / 2 / 1 mm, the jaw drawn 10 mm or more away from the stalk before it comes in
-    20 / 12 / 4. ⚠️ The 38 scenes were picked by the trial's outcome, and NOTHING has been recorded with it: whether
-    its rescues pass the keep rules as often is not known.
-    ⚠️ Not cured: an arm held by contacts at the hand-over still winds the sag integrator up to its clamp and the
-    leg runs backwards (1 of 38 in each mode: seed 10600059 with "leg" froze, 10600047 with "straight" closed 8 mm
-    short of the blade line)."""
+    20 / 12 / 4. ⚠️ The 38 scenes were picked by the trial's outcome.
+    The recorder's keep verdict on replays (--dry-keep, 2026-12-03, nothing stored; outputs/notes/
+    2026-12-02_v8_dagger/keep_check.py), off / "leg" / "straight": 21 / 35 / 35 would be kept on the trial's 80 scenes
+    (⚠️ they hold the 38 above), 21 / 30 / 32 on 74 fresh ones (the round's part p00); there, scene by scene against
+    off, "straight" keeps 11 more and loses none. First recorded with: the round's second take (2026-12-03,
+    krish5831/blush_sim_teacher_v8_straight_pNN, "straight").
+    ⚠️ Not cured by this alone: with the pads on the truss at the hand-over the arm can end past the leg's end; the
+    sag correction then builds up ALONG the path until it cancels the look-ahead, and the arm walks back to the
+    leg's start and stays (TrussTeacher.sag_cross_only has the mechanism; 3 of 90 "leg"/"straight" slide-in
+    takeovers on the trial's 80 scenes, 0 of 75 on the 74 fresh ones). --cross-sag is the fix for that, off by
+    default. The other 6 of the 9 freezes in those 165 takeovers are an arm jammed against the truss (in 5 an arm
+    part other than the pads touches it at the hand-over): it does not move at all, and nothing here cures that."""
     q = np.asarray(state_norm, float)[:5]
     k = [g.name for g in T.legs].index(name)
     g = T.legs[k]
@@ -571,11 +578,19 @@ def main():
     ap.add_argument("--join-from-here", nargs="?", const="leg", default=None, choices=("leg", "straight"),
                     help="with --slide-on-mm: a slide takeover starts at the arm's own pose (the slide_in leg is "
                          "re-cut to begin where the arm stands, resync_leg from_here) instead of jumping onto the "
-                         "leg's nearest point. Off = as every recording so far (v7's round, the v8 trial and round). "
-                         "Replayed only (2026-12-03, 38 scenes, off / leg / straight: frozen slides 8 / 1 / 0, first "
-                         "command 5.5 / 0.1 / 0.1, the jaw drawn 10 mm+ away first 20 / 12 / 4); nothing has been "
-                         "recorded with it. 'leg' (the default with the flag): onto the leg's way-points after its "
-                         "nearest point; 'straight': a straight joint-space line to the leg's end (recut_leg)")
+                         "leg's nearest point. Off = v7's round, the v8 trial and the v8 round's first take. "
+                         "Replays 2026-12-03, off / leg / straight: on 38 picked scenes frozen slides 8 / 1 / 0, first "
+                         "command 5.5 / 0.1 / 0.1, the jaw drawn 10 mm+ away first 20 / 12 / 4; on 74 fresh scenes "
+                         "21 / 30 / 32 would be kept (resync_leg). 'leg' (the default with the flag): onto the leg's "
+                         "way-points after its nearest point; 'straight': a straight joint-space line to the leg's "
+                         "end (recut_leg), the v8 round's second take")
+    ap.add_argument("--cross-sag", action="store_true",
+                    help="--hybrid: the teacher's sag correction counts only the error sideways to its path "
+                         "(TrussTeacher.sag_cross_only, where the reason and the numbers are). Off = as every "
+                         "recording so far. Meant for takeovers with --join-from-here: there the correction's part "
+                         "along the path could cancel the look-ahead and walk the arm back to the leg's start "
+                         "(3 of 90 replayed slide-in takeovers, 2026-12-03). ⚠️ With --teacher-drives it holds for "
+                         "the whole teacher episode")
     ap.add_argument("--record-like", default=None, metavar="REPO_ID",
                     help="--record: check and store the recording like this local dataset (its features and picture "
                          "storage) instead of the checkpoint's own: a policy trained on a shrunk dataset (v7_s5, "
@@ -667,6 +682,8 @@ def main():
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
     if a.join_from_here and a.slide_on_mm is None:
         sys.exit("--join-from-here belongs to --slide-on-mm (the slide takeover)")
+    if a.cross_sag and not a.hybrid:
+        sys.exit("--cross-sag changes the teacher that takes over: it needs --hybrid")
     if a.dry_keep and (a.record or not (a.hybrid and a.rejoin)):
         sys.exit("--dry-keep is the recorder's verdict WITHOUT a recording: --hybrid --rejoin, no --record")
     if a.pre_close_mm is not None and a.trigger != "failing":
@@ -993,6 +1010,7 @@ def main():
                 try:
                     T = tt.TrussTeacher(robot.m, robot.d, robot.info, k).plan()
                     T.reset()
+                    T.sag_cross_only = a.cross_sag
                 except tx.PlanError as e:
                     print(f"  seed {seed}: skip, --hybrid and the teacher has no plan ({e})", flush=True)
                     continue
@@ -1097,6 +1115,7 @@ def main():
                             try:
                                 T2 = tt.TrussTeacher(robot.m, robot.d, robot.info, k).plan()
                                 T2.reset()
+                                T2.sag_cross_only = a.cross_sag
                             except tx.PlanError as e:
                                 replan_why = str(e)[:120]
                         if finisher is not None or a.rejoin:

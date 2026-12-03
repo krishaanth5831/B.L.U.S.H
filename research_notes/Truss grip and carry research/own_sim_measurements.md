@@ -1721,8 +1721,36 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   - ⚠️ **In-sample.** 38 of the 80 are the scenes both modes were written and first replayed on (`three_ways.py`).
     Kept inside those 38 / in the other 42: recorded 25 / 0, old 21 / 0, leg 33 / 2, straight 33 / 2; of the extra
     rescues over old, 14 of 16 (leg) and 15 of 17 (straight) are inside. The other 42 hold 10 takeovers (none an old
-    freeze); all 5 freezes of the changed modes are there. A replay on fresh scenes: the round's part 00, 74 played
-    seeds, `keep_check_p00/` (queue jdp, started 09:44; read with `keep_check.py keep_check_p00 p00 jdp`).
+    freeze); all 5 freezes of the changed modes are there.
+  - **Fresh scenes (done 10:24, `keep_check_p00/result.txt`):** the round's part 00, 74 played seeds no takeover was
+    built or picked on, the same three ways. Recorded / old replay / leg / straight: kept or would be kept
+    **25 / 21 / 30 / 32** of 74 (34 / 28 / 41 / 43 %; Wilson 24-45, 19-40, 30-52, 33-55); takeovers 42 / 41 / 40 /
+    43; frozen 7 / 8 / 2 / 2; dropped 12 / 12 / 15 / 13; alone 20 / 21 / 19 / 18. Paired (only the first / only the
+    second): old vs leg 0 / 9 (p 0.0039), old vs straight 0 / 11 (p 0.0010), recorded vs leg 3 / 8 (p 0.23),
+    recorded vs straight 2 / 9 (p 0.065), leg vs straight 0 / 2; same trigger within 0.1 s: old vs leg 0 / 7 of 34,
+    old vs straight 0 / 8 of 36. Noise floor here: recorded vs old replay 5 / 1 (6 flips of 74). Kept slide-ins
+    (old 18 / leg 27 / straight 29): first command 3.9 / 0.1 / 0.1, one-frame jaw move 13.2 / 2.4 / 2.2 mm, jaw
+    drawn 10 mm+ from a still stalk 7 / 4 / 0, arm touches the target before the close 16 / 18 / 7. Kept rescues
+    that are back-off rejoins: 3 in each column (K7 dropped those 2026-12-03). So the in-sample gain holds out of
+    sample at about the same size. Both changed modes froze on the same 2 seeds (10610035, 10610071).
+  - **What the freezes are (`sag_along.py`, from the traces, 2026-12-03):** the path's direction rebuilt from
+    cmd - sag_I, then the sag correction's part along the path, in look-aheads. Of the 9 freezes in the 165
+    leg/straight slide-in takeovers (80 trial scenes + 74 fresh), 3 are a walk back: with the arm held just past the
+    leg's end the nearest path point is clipped to the end, ref - q gets a part along the path, the correction's
+    along part falls below -1 look-ahead (-1.2 to -1.7) and cancels the look-ahead, leg_s runs from 1 back to 0 and
+    stays (10600004 leg and straight, 10600021 straight; none on the fresh scenes). The other 6 are an arm that
+    does not move at all (10600018, 10600089, 10610035 and 10610071 in both modes; in 5 of the 6 an arm part other
+    than the pads touches the truss at the hand-over), with a FORWARD build-up of 2 to 7 look-aheads that gets
+    nowhere. In the 126 takeovers that would be kept the along part never goes below -0.13 look-aheads. The old
+    takeover shows the backward build-up in most of its freezes (below -1 in 8 of 46 and 6 of 38 slide-ins).
+    Fix in the code, off by default: `--cross-sag` (`TrussTeacher.sag_cross_only`): only the error sideways to the
+    path is counted. With it off, a plain teacher episode (4 scenes, 1,897 frames, every leg) gives the same trace
+    bytes as before the edit (`outputs/notes/2026-12-03_teacher_fix/plain`). ⚠️ Its replays with the switch ON
+    have not been read yet.
+  - **Decision 2026-12-03 (K7 left it to the fresh-scene table):** the round is recorded again with
+    `--join-from-here straight`, same policy, roll-out and seeds per part, 28 kept per part, as
+    `krish5831/blush_sim_teacher_v8_straight_pNN` (`outputs/notes/2026-12-03_v8_dagger_straight`). `--cross-sag`
+    is not on in it.
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.

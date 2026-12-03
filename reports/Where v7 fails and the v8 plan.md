@@ -48,7 +48,10 @@
   moving 1 cm or more away from a still stalk: 18 → 10 → 0 of 38; counting scenes where the stalk itself moved,
   20 → 12 → 4) and cut all 38. **By the recorder's own keep rules, run on replays of the trial's 80 scenes, each
   changed takeover would keep 35 rescues where the takeover as recorded keeps 21 (replayed) or 25 (recorded).**
-  ⚠️ Nearly all of that gain is on the 38 scenes the takeovers were built on; a replay on fresh scenes is running.
+  ⚠️ Nearly all of that gain is on the 38 scenes the takeovers were built on. **On 74 fresh scenes (the round's
+  first part, replayed 3 Dec) the old takeover would keep 21, the leg way 30 and the straight way 32; scene by
+  scene the straight way keeps every rescue the old one keeps plus 11.** K7 left the choice to that table: the
+  round is recorded again with the straight takeover, and the back-off rescues are left out of v8.
   Their kept rescues start without the jump; with the straight one none draws back from a still stalk. What is
   left: with a changed takeover a start with the arm or pads already on the truss can still freeze (leg 2,
   straight 3 of 80 scenes; the takeover as recorded freezes in 9, mostly without such a start). Any effect on a
@@ -229,17 +232,22 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 3 Dec 09:50** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+**Status, 3 Dec 10:35** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
 is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
 and checked, and the full round is recorded as designed (3 Dec 00:18 to 07:58: 12 parts of 25 kept rescues = 300,
 every part separately named and nothing merged; the stored videos of all 12 parts pass the check, at both sizes). ⚠️
 A check on 3 Dec corrects an earlier claim of this report: about 4 in 10 kept rescues begin by moving the jaw 1 cm
 or more AWAY from the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). Two
-changed takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off); nothing is
-recorded with either. On replays of the trial's 80 scenes with the recorder's keep rules (`--dry-keep`, nothing
-stored) each would keep 35 rescues against 21 for the takeover as recorded (the recording itself kept 25); ⚠️ 38
-of those 80 are the scenes the takeovers were built on, and a replay on fresh scenes is running. Three questions are open for K7: keep the back-off rescues or not (v7's 211 and this round's
-23), plan every 25 or every 100, and use the round's rescues as recorded or record again with a changed takeover.
+changed takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off). By the
+recorder's keep rules on replays (`--dry-keep`, nothing stored) each would keep 35 rescues on the trial's 80 scenes
+against 21 for the takeover as recorded (⚠️ 38 of those 80 are the scenes the takeovers were built on), and on 74
+fresh scenes the leg way 30 and the straight way 32 against 21. **K7's answers to the three open questions (3 Dec,
+about 10:00): the back-off rescues are dropped (v7's 211 and the round's); planning every 50 frames is to be
+tested first and adopted only if it gains, otherwise v8 plans every 100 as v7; and the takeover is decided by the
+fresh-scene table, which says straight. So the round is being recorded again with the straight takeover (same
+policy, roll-out and seeds; the first take stays on disk and is packed for Drive), and v8 is then trained on v7
+without its 211 back-off rescues plus the new slide-in rescues, at 320x240 as v7.** The teacher's freeze in a
+takeover is traced to its path follower and a fix is in the code, switched off (item 2).
 Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper
 (below).
 
@@ -367,8 +375,8 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      the table further down), and the gain sits there: 14 of the leg way's 16 extra rescues and 15 of the
      straight way's 17. The other 42 scenes hold only 10 takeovers, none of them a freeze of the old takeover:
      there the changed takeovers keep 2 each, the old one 0, and all 5 of their freezes fall there. So 44 % is a
-     number from scenes the takeovers were built on. A replay on fresh scenes (the round's first part, 74
-     scenes) is running. A replay also does not repeat a run exactly: the takeover as recorded, replayed, would keep 21
+     number from scenes the takeovers were built on (the fresh scenes follow below). A replay also does not
+     repeat a run exactly: the takeover as recorded, replayed, would keep 21
      where the recording kept 25 (6 scenes flip, 5 one way and 1 the other; p 0.22). That is the size of the
      noise, so both columns are shown.
 
@@ -417,7 +425,48 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      pads start on the truss; it did in that one scene. The old takeover's freezes are another thing: 8 of its
      9 began without a touch.
 
-     A second round with a changed takeover is an estimate, not run: at 44 % kept (33 to 55) 300 rescues need
+     ⚠️ Looked at again in the traces on 3 Dec (`sag_along.py` in the notes): the five freezes are two different
+     things. Three are the teacher's own path follower. Its sag correction is meant to count only the error
+     sideways to the path, but with the arm held just past the end of the slide it also piles up error along
+     the path; once that pile is larger than the look-ahead the target sits behind the arm, and the arm walks
+     back to where the slide began and stays. A switch that makes the correction count the sideways error only is
+     in the code, off by default (`--cross-sag`, `TrussTeacher.sag_cross_only`); with it off a plain teacher
+     episode comes out byte for byte as before. The other two are an arm jammed against the truss (in one of
+     them by a part other than the pads): that arm does not move at all, and no setting of the follower cures it.
+
+     **The same on fresh scenes (3 Dec, 10:24).** The round's first part: 74 scenes none of the takeovers was
+     built or picked on, replayed three ways with the same keep rules, nothing stored.
+
+     | 74 scenes each | as recorded | as recorded, replayed | leg | straight |
+     |---|---|---|---|---|
+     | policy alone | 20 | 21 | 19 | 18 |
+     | dropped before a takeover | 12 | 12 | 15 | 13 |
+     | takeovers | 42 | 41 | 40 | 43 |
+     | **kept / would be kept** | **25** | **21** | **30** | **32** |
+     | ... as a share of the scenes played (95 % range) | 34 % (24 to 45) | 28 % (19 to 40) | 41 % (30 to 52) | 43 % (33 to 55) |
+     | frozen until the scene ended | 7 | 8 | 2 | 2 |
+     | kept slide-ins: largest jaw move in one frame (median) | | 13.2 mm | 2.4 mm | 2.2 mm |
+     | kept slide-ins: jaw drawn 1 cm or more away from a still stalk | | 7 of 18 | 4 of 27 | 0 of 29 |
+     | kept slide-ins: arm touches the target truss before the close | | 16 of 18 | 18 of 27 | 7 of 29 |
+
+     Scene by scene against the replayed old takeover, the leg way keeps 9 more and loses none (p 0.004), the
+     straight way 11 more and none (p 0.001); where both runs handed over at the same moment for the same
+     reason, 7 and 8 more, none lost. Against the recording itself: 8 more and 3 lost (p 0.23), 9 and 2
+     (p 0.07). ⚠️ The same takeover run twice flips 6 of the 74 scenes, and the recorded part stops at its 25th
+     kept rescue, so the paired rows carry the result, not single counts. Leg against straight: 0 and 2. So the
+     gain holds on scenes the takeovers were never tried on, at about the size the trial's scenes showed (43 %
+     against 28 % here, 44 % against 26 % there). Both changed takeovers froze on the same 2 scenes, both with an
+     arm part other than the pads on the truss at the hand-over; neither is the walk back.
+
+     **K7's call (3 Dec, about 10:00): drop the back-off rescues, and the takeover is decided by this table.**
+     Decided: the round is recorded again with the straight takeover. Its kept rescues start where the arm
+     stands and none draws back from the stalk, where 7 of the old takeover's 18 do; a draw-back at the stalk is
+     the behaviour the back-off rescues taught. Same policy, same roll-out and the same seeds per part as the
+     round, new dataset names (`krish5831/blush_sim_teacher_v8_straight_pNN`), 28 kept per part so that about 25
+     per part are left once the back-off rescues (about 1 in 11) are taken out. The new switch is not on in it:
+     its own replays had not run when the recording began. Notes: `outputs/notes/2026-12-03_v8_dagger_straight`.
+
+     What was estimated before that, for the record: at 44 % kept (33 to 55) 300 rescues need
      about 680 played scenes instead of 874, about 4 to 6 hours at three jobs with nothing else running (the
      round's parts took 1.07 minutes per played scene), half an hour for the check, 12 GB of disk. With the same
      seeds per part, every part would be a paired comparison with the round on disk. ⚠️ Two things this rests
