@@ -243,8 +243,9 @@ recorder's keep rules on replays (`--dry-keep`, nothing stored) each would keep 
 against 21 for the takeover as recorded (⚠️ 38 of those 80 are the scenes the takeovers were built on), and on 74
 fresh scenes the leg way 30 and the straight way 32 against 21. **K7's answers to the three open questions (3 Dec,
 about 10:00): the back-off rescues are dropped (v7's 211 and the round's); planning every 50 frames is to be
-tested first and adopted only if it gains, otherwise v8 plans every 100 as v7; and the takeover is decided by the
-fresh-scene table, which says straight. So the round is being recorded again with the straight takeover (same
+tested first and adopted only if it gains, otherwise v8 plans every 100 as v7 (tested 3 Dec on item 1's policy:
+58 against 61 on heldout_v5, 64 against 55 on heldout_v7, 122 against 116 of 200, p 0.47; not a gain on both
+lists, so v8 plans every 100); and the takeover is decided by the fresh-scene table, which says straight. So the round is being recorded again with the straight takeover (same
 policy, roll-out and seeds; the first take stays on disk and is packed for Drive), and v8 is then trained on v7
 without its 211 back-off rescues plus the new slide-in rescues, at 320x240 as v7.** The teacher's freeze in a
 takeover is traced to its path follower and a fix is in the code, switched off (item 2).

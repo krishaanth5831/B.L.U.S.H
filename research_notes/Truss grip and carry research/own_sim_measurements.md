@@ -1751,6 +1751,15 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     `--join-from-here straight`, same policy, roll-out and seeds per part, 28 kept per part, as
     `krish5831/blush_sim_teacher_v8_straight_pNN` (`outputs/notes/2026-12-03_v8_dagger_straight`). `--cross-sag`
     is not on in it.
+  - **Planning every 50 frames (K7 2026-12-03: "test it out first"; `outputs/notes/2026-12-03_v8_plan50`, rule
+    written before the test: a gain only if more on BOTH lists).** Step 1's policy (no 211 back-offs, 20k), 50 per
+    plan against itself at 100: heldout_v5 58 against 61 (both 49, only 50 9, only 100 12, neither 30; p 0.66),
+    heldout_v7 64 against 55 (46 / 18 / 9 / 27; p 0.12), 200 scenes 122 against 116 (95 / 27 / 21 / 57; p 0.47).
+    Not a gain on both lists: v8 plans every 100, as v7. The same policy at 25 / 50 / 100 per plan: 113 / 122 / 116
+    of 200; v7 20k: 94 at 25, 122 at 100, 61 against 62 at 50 on heldout_v5 alone (step 0).
+  - **The second take's first part (2026-12-03 11:34):** p00 with `--join-from-here straight` kept 28 of 59 played
+    scenes (first take: 25 of 74); 34 takeovers, 33 then succeeded; 3 of the 28 are back-off rejoins (left out).
+    Stored and read back: 168 frames, 0 differ, at 640x480 and 320x240.
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.
