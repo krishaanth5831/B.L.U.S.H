@@ -1718,6 +1718,11 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   "blocked"); policy alone 20 / 20 / 21 / 23. Not kept after a takeover: never cut 7 / 9 / 2 / 3 (= the frozen), a
   servo at its force limit 4 / 4 / 1 / 2, never lined up 2 / 3 / 0 / 1, a neighbour over 15 mm 5 / 5 / 2 / 1, a
   fruit off 4 / 4 / 4 / 3, truss not all in the crate 1 / 1 / 1 / 2. Every kept rescue is a slide-in.
+  - ⚠️ **In-sample.** 38 of the 80 are the scenes both modes were written and first replayed on (`three_ways.py`).
+    Kept inside those 38 / in the other 42: recorded 25 / 0, old 21 / 0, leg 33 / 2, straight 33 / 2; of the extra
+    rescues over old, 14 of 16 (leg) and 15 of 17 (straight) are inside. The other 42 hold 10 takeovers (none an old
+    freeze); all 5 freezes of the changed modes are there. A replay on fresh scenes: the round's part 00, 74 played
+    seeds, `keep_check_p00/` (queue jdp, started 10:27; read with `keep_check.py keep_check_p00 p00 jdp`).
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.
@@ -1739,7 +1744,8 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     while `leg_s` runs back from 1.0 to 0. In 10600021 the leg mode is kept where straight froze: its first
     way-points take the jaw 9 mm back out and the pad contacts are gone after 2 frames.
   - **A second round, estimated from the round's timings** (935 job-minutes for 874 played scenes): at 44 % kept
-    about 680 played scenes for 300 rescues, 730 job-minutes, 4 to 6 h at 3 jobs. Not run.
+    about 680 played scenes for 300 rescues, 730 job-minutes, 4 to 6 h at 3 jobs. Not run. ⚠️ Assumes the in-sample
+    44 % and the round's own roll-out (v7 20k at 25 per plan; step 1's policy gave 13 kept on the same 80, not 25).
   ⚠️ Not measured: any effect on a trained policy. Replays: "would be kept", nothing recorded with either mode.
   **The jump in the round's own data** (`round_first_command.py`): first action against the state, median 6.5 norm
   units for the 277 slide-ins (196 at 5 or more, 67 at 10 or more), 1.7 for the 22 back-offs.

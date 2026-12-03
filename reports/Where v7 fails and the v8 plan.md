@@ -48,6 +48,7 @@
   moving 1 cm or more away from a still stalk: 18 → 10 → 0 of 38; counting scenes where the stalk itself moved,
   20 → 12 → 4) and cut all 38. **By the recorder's own keep rules, run on replays of the trial's 80 scenes, each
   changed takeover would keep 35 rescues where the takeover as recorded keeps 21 (replayed) or 25 (recorded).**
+  ⚠️ Nearly all of that gain is on the 38 scenes the takeovers were built on; a replay on fresh scenes is running.
   Their kept rescues start without the jump; with the straight one none draws back from a still stalk. What is
   left: with a changed takeover a start with the arm or pads already on the truss can still freeze (leg 2,
   straight 3 of 80 scenes; the takeover as recorded freezes in 9, mostly without such a start). Any effect on a
@@ -236,7 +237,8 @@ A check on 3 Dec corrects an earlier claim of this report: about 4 in 10 kept re
 or more AWAY from the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). Two
 changed takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off); nothing is
 recorded with either. On replays of the trial's 80 scenes with the recorder's keep rules (`--dry-keep`, nothing
-stored) each would keep 35 rescues against 21 for the takeover as recorded (the recording itself kept 25). Three questions are open for K7: keep the back-off rescues or not (v7's 211 and this round's
+stored) each would keep 35 rescues against 21 for the takeover as recorded (the recording itself kept 25); ⚠️ 38
+of those 80 are the scenes the takeovers were built on, and a replay on fresh scenes is running. Three questions are open for K7: keep the back-off rescues or not (v7's 211 and this round's
 23), plan every 25 or every 100, and use the round's rescues as recorded or record again with a changed takeover.
 Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper
 (below).
@@ -361,7 +363,12 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
 
      **Would their rescues be kept? The trial's 80 scenes, three ways (3 Dec).** The recorder's keep rules run on
      a replay and nothing is stored (`--dry-keep`). These are all 80 scenes the trial played, so not picked by
-     how they ended. A replay does not repeat a run exactly: the takeover as recorded, replayed, would keep 21
+     how they ended. ⚠️ But 38 of them are the scenes both takeovers were written and first tried on (the 38 of
+     the table further down), and the gain sits there: 14 of the leg way's 16 extra rescues and 15 of the
+     straight way's 17. The other 42 scenes hold only 10 takeovers, none of them a freeze of the old takeover:
+     there the changed takeovers keep 2 each, the old one 0, and all 5 of their freezes fall there. So 44 % is a
+     number from scenes the takeovers were built on. A replay on fresh scenes (the round's first part, 74
+     scenes) is running. A replay also does not repeat a run exactly: the takeover as recorded, replayed, would keep 21
      where the recording kept 25 (6 scenes flip, 5 one way and 1 the other; p 0.22). That is the size of the
      noise, so both columns are shown.
 
@@ -413,7 +420,17 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      A second round with a changed takeover is an estimate, not run: at 44 % kept (33 to 55) 300 rescues need
      about 680 played scenes instead of 874, about 4 to 6 hours at three jobs with nothing else running (the
      round's parts took 1.07 minutes per played scene), half an hour for the check, 12 GB of disk. With the same
-     seeds per part, every part would be a paired comparison with the round on disk.
+     seeds per part, every part would be a paired comparison with the round on disk. ⚠️ Two things this rests
+     on. The 44 % comes from scenes the takeovers were built on (above). And it is a like-for-like repeat: the
+     same policy rolled out the same way (v7's 20k, planning every 25 frames). With item 1's policy the same 80
+     scenes gave 13 kept rescues, not 25 (below), so which policy a second round rolls out, and how long it
+     takes, follows from the two questions before this one.
+
+     Leg or straight: the count of kept rescues does not choose (35 and 35). For the straight way: no draw-back
+     from a still stalk (0 of 35 against 8) and far fewer touches of the truss on the way in (9 of 35 against
+     27). For the leg way: starts with the pads already on the truss (9 of 12 kept against 7 of 13, a scene or
+     two). Whether a jump or a draw-back in the rescues harms a trained policy is not measured: v7's own 80
+     slide-in rescues have the jump, and no run exists without them.
 
      **What each takeover does, on 38 picked scenes** (the trial's 25 kept rescues and 13 of its failed ones;
      replayed before the keep check existed; picked by their outcome, so the cut counts say little):
