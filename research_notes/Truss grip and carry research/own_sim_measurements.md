@@ -1772,6 +1772,20 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   - **The second take's first part (2026-12-03 11:34):** p00 with `--join-from-here straight` kept 28 of 59 played
     scenes (first take: 25 of 74); 34 takeovers, 33 then succeeded; 3 of the 28 are back-off rejoins (left out).
     Stored and read back: 168 frames, 0 differ, at 640x480 and 320x240.
+  - **The second take, whole (2026-12-03 10:35-16:46; `outputs/notes/2026-12-03_v8_dagger_straight`):** 12 parts x
+    28 kept = 336 rescues, 128,807 frames, from 778 played scenes (per part 49 to 87) and 446 takeovers (first
+    take: 300 from 874 scenes and 512 takeovers). `v6_check.py parts`: all 24
+    sets (640x480 and 320x240) gate PASS, 0 differ. By kind: 313 slide-ins, 22 back-off rejoins (20 to_standoff, 2
+    escape), 1 `resync(rejoin failed)`. From the parquet (`first_command.py`; frame 0 = the policy's state against
+    the teacher's first command, largest arm joint, norm units): slide-ins' first command median 0.62, 90th 0.8,
+    max 1.2, none at 2 or more (first take's 277: median 6.54, 90th 13.7, max 25.2, 99 % at 2 or more); largest
+    one-frame arm move in the first second median 0.71 (first take 4.72). The resync episode: 17.0.
+  - **v8's training set (2026-12-03 17:04, `merge_v8.py`):** `krish5831/blush_sim_teacher_v8_s5` = v7_s5 (1,998
+    episodes, first) + the 12 shrunk parts: 2,334 episodes, 1,085,902 frames, 222 video files, 33 GB; the picture
+    gate on the merged videos: 14,004 frames, 0 differ; every episode length equals v7_s5's and the parts' logs.
+    Left out by `--dataset.exclude_episodes` (`exclude_v8.json`, 234): v7's 211 back-offs + the 23 non-slide-ins.
+    Training `act_teacher_v8s5b64` started 17:04 with train_laptop.sh's recipe; its log: dataset.num_episodes=2100,
+    dataset.num_frames=986609 (= the file's counts); decoder cache 226 per worker (not capped).
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.
