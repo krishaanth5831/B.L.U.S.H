@@ -38,11 +38,14 @@
   jaw never closes in 6 of 200 scenes at 25 per plan (v7: 45), and the policy scores 113 of 200 there against v7's 94
   (p 0.05). At 100 per plan, where v7 does not hesitate, nothing changes: 116 against v7's 122 (p 0.55). So the
   policy without them scores the same at either interval, and no policy beats v7 at 100 per plan.
-- **v8 step 2 (recording 3 Dec): the new round's rescues slide in, but about 4 in 10 first jump 1 cm or more away
-  from the stalk.** The teacher starts its slide on the nearest point of its own path, not where the arm stands. A
-  smoother takeover is written and replayed on 38 scenes: the jump is gone (the jaw's largest move in one frame 19 mm
-  → 2 mm) and 7 of 8 frozen rescues work. A third still draw back 1 cm or more, smoothly, because the teacher still
-  returns to its planned approach line. Nothing is recorded with it; whether it changes a trained policy is not known.
+- **v8 step 2 (recorded 3 Dec, 00:18 to 07:58): 300 kept rescues from 874 scenes; 277 of them slide in.** The
+  other 23 go back by the standoff first (the jaw was stuck just outside the 4 cm line) and can be left out. ⚠️ In a
+  replay of the trial's 25 kept rescues, about 4 in 10 first jump 1 cm or more away from the stalk: the teacher
+  starts its slide on the nearest point of its own path, not where the arm stands. The round is recorded that way.
+  A smoother takeover is written and replayed on 38 scenes: the jump is gone (the jaw's largest move in one frame
+  19 mm → 2 mm) and 7 of 8 frozen rescues work. A third still draw back 1 cm or more, smoothly, because the teacher
+  still returns to its planned approach line. Nothing is recorded with it; whether it changes a trained policy is
+  not known.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -219,15 +222,16 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 3 Dec 04:30** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+**Status, 3 Dec 08:15** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
 is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
-and checked; the full round records since 00:18 as designed (parts 00 to 05 done, 25 kept each, parts 06 to 11 to
-follow), every part separately named and nothing merged. ⚠️ A check on 3 Dec corrects an earlier claim of this
-report: about 4 in 10 kept rescues begin by moving the jaw 1 cm or more AWAY from the stalk, in a jump (below). A
-smoother takeover is written and replayed; nothing is recorded with it. Three questions are open for K7: keep the
-211 rescues or not, plan every 25 or every 100, and use the round's rescues as recorded or record again with the
-smoother takeover. Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4
-is done on paper (below).
+and checked, and the full round is recorded as designed (3 Dec 00:18 to 07:58: 12 parts of 25 kept rescues = 300,
+every part separately named and nothing merged; the check of the stored videos is running). ⚠️ A check on 3 Dec
+corrects an earlier claim of this report: about 4 in 10 kept rescues begin by moving the jaw 1 cm or more AWAY from
+the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). A smoother takeover is
+written and replayed; nothing is recorded with it. Three questions are open for K7: keep the back-off rescues or
+not (v7's 211 and this round's 23), plan every 25 or every 100, and use the round's rescues as recorded or record
+again with the smoother takeover. Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
+below). Item 4 is done on paper (below).
 
 0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
    like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
@@ -365,9 +369,27 @@ is done on paper (below).
      teacher took over in 34 scenes against 48 and 13 rescues were kept against 25: 8 slide-ins and 5 that go back
      by the standoff. Takeovers because the jaw waited near the stalk fell from 36 to 15. A round recorded with that
      policy would need about three times the scenes for each kept slide-in (10 against 3.2).
-   - **Back-offs in the round.** When the jaw is stuck 45 to 65 mm from the stalk, just outside the 4 cm line, the
-     teacher goes back by the standoff, as the switches say. 3 of the 25 kept rescues in part 00 and 3 in part 01
-     are of this kind (none in the trial). Each part's log names them, so they can be left out, as v7's 211 were.
+   - **The round, 3 Dec (00:18 to 07:58; v7 20k, the trial's command, 12 parts of 25 kept rescues).** 1,033 seeds
+     drawn; for 159 the teacher had no plan; 874 scenes played. The policy finished 235 alone (224 ended in the
+     crate). 127 were dropped without a rescue, because a rescue could no longer pass the keep rules or reach the
+     stalk: in 60 a neighbour's fruit had already swung, in 43 the truss was not in the crate in time (27 cut and
+     lost from the jaw, 16 with a fruit already off), in 20 a fruit was already off when the jaw stuck or waited, and
+     in 4 the way in was blocked (the first four times that answer came). The teacher took over in 512: **300 kept
+     (34 % of the scenes played)**, 58 frozen until the scene ended (57 of the 480 slide-ins, 12 %), the rest not
+     kept (never cut, never lined up, truss not all in the crate, a joint at its force limit, a fruit off, a
+     neighbour moved). Kept by trigger: waited 205, stuck 84, closing short 6, harm 5. 63.7 minutes of data at
+     640x480.
+
+     | | scenes played | policy alone | dropped, no rescue | takeovers | frozen | kept |
+     |---|---|---|---|---|---|---|
+     | trial (2 Dec) | 80 | 20 | 12 | 48 | 7 | 25 |
+     | round, 12 parts | 874 | 235 | 127 | 512 | 58 | 300 |
+
+   - **Back-offs in the round: 22 of the 300, and one more that is not a clean slide-in.** When the jaw is stuck
+     just outside the 4 cm line, the teacher goes back by the standoff, as the switches say. In one more the way
+     back was blocked and the teacher joined its slide from where the arm stood. Of these 23, 21 stood 34 to 65 mm
+     from the cut point and two far off (24 and 37 cm). None of this kind in the trial. Each part's log names them
+     (`handoff_leg`), so they can be left out, as v7's 211 were: **277 slide-in rescues** without them.
    - The trial drew 104 seeds. For 24 the teacher had no plan, and those were skipped before the policy played:
      80 scenes were played.
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and

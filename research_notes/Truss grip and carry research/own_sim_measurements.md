@@ -1697,11 +1697,22 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   jaw move 19 against 2 mm, jaw first moves 10 mm or more away 16 of 30 against 12 of 37 (20 mm or more: 6 against
   2). So the jump and 7 of 8 freezes go; a third still draw back 10 mm or more, smoothly (0.2 s). The freeze left
   is an arm held by 4 contacts. ⚠️ Not measured: kept or not (replays do not record); its "way in is blocked"
-  answer (never occurred; the old check said it 0 times in 340 takeovers); any effect on a trained policy.
+  answer (never occurred in the 38 replays; ⚠️ corrected 2026-12-03: the OLD check said "blocked" 0 times in the
+  first 340 takeovers but 4 times in the finished round, see the round below); any effect on a trained policy.
 - **The trial with step 1's policy** (the same 80 scenes): 34 takeovers against 48 (waited 15 against 36), 13 kept
   against 25 (8 slide-ins, 5 back-offs by the standoff), 7 frozen in each. About three times the scenes for each
   kept slide-in.
 - **The round** (v7 20k, the trial's command, parts p00-p11 of 25 kept, 640x480, each part its own dataset, nothing
-  merged): recording since 2026-12-03 00:18; the table is in `outputs/notes/2026-12-02_v8_dagger/README.md`.
-  ⚠️ Stuck takeovers 45-65 mm from the stalk lie outside `--slide-on-mm 40` and go back by the standoff: 3 of the 25
-  kept in p00 and 3 in p01 are such back-offs (named in each part's log by `handoff_leg`).
+  merged; 2026-12-03 00:18-07:58; per part in `outputs/notes/2026-12-02_v8_dagger/README.md`, `part_summary.py`).
+  1,033 seeds drawn, 159 without a teacher plan, 874 played. Policy alone 235 (224 ended in the crate). Dropped
+  without a rescue 127: harm 60 (a neighbour's fruit swung), late 43 (not in the crate by the plan's drop time: 27
+  cut and out of the jaw, 16 a fruit already off), stuck 10 and waited 10 (all 20 with a fruit already off),
+  "blocked: the slide" 4 (p06 10670036, p08 10690066, p10 10710008, p11 10720007: the first four). Takeovers 512 (waited 319, stuck 168, harm 15, pre-close 10): kept
+  **300** = 34 % of the played (waited 205, stuck 84, pre-close 6, harm 5); frozen to 45 s 58 (57 of 480 slide-in
+  takeovers, 12 %). 114,639 frames = 63.7 min at 30 fps (312-802 per episode, median 355). 2.9 played scenes and
+  3.4 seeds per kept rescue (part 11 the worst: 105 played for its 25).
+  ⚠️ By kind: 277 `slide:slide_in`, 20 `rejoin:to_standoff`, 2 `rejoin:escape`, 1 `resync` (p04 10650026: the
+  rejoin found no clear pose backing out and the teacher joined the slide leg). The 23 that are not slide-ins are
+  all "stuck" takeovers, 34-65 mm from the cut point (two at 236 and 365 mm): the slide is taken only within
+  `--slide-on-mm 40` of the nearest stalk piece's centre (`stalk_to_jaw_mm`, by the code). Named in each part's
+  log by `handoff_leg`; seeds listed in the README.
