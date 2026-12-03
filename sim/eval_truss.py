@@ -547,22 +547,23 @@ def main():
                          "is over the crate (the teacher lowers and releases: the release spot vs the carry)")
     ap.add_argument("--img-scale", type=float, default=None,
                     help="downsampling (K7 2026-11-30: 'lets test the downsampling ... on the laptop first'): every "
-                         "picture the policy plans from, after the dataset's encoding, is shrunk by this factor "
-                         "(cv2 INTER_AREA) and encoded again at that size with the same STORE settings, which is what a "
-                         "downsampled dataset stores (scripts/downsample_dataset.py does the same to recorded videos). "
-                         "A policy trained at full size gets it scaled back up (INTER_LINEAR): how much it uses detail "
-                         "finer than that; a policy trained small gets the small picture itself")
+                         "picture the policy plans from, after the dataset's encoding, is shrunk by this factor (cv2 "
+                         "INTER_AREA) and encoded again at that size with the same STORE settings, which is what a "
+                         "downsampled dataset stores (scripts/downsample_dataset.py does the same to recorded "
+                         "videos). A policy trained at full size gets it scaled back up (INTER_LINEAR): how much it "
+                         "uses detail finer than that; a policy trained small gets the small picture itself")
     ap.add_argument("--pre-close-mm", type=float, default=None,
                     help="--trigger failing (v7 DAgger, K7 2026-11-29: 'first the policy fails ... then the teacher "
                          "steps in'): also take over when the policy starts to close (PRE_CLOSE_CMD) with the stalk "
                          "more than this many mm short in the jaw (off_grip z), before the truss is lost at the cut: "
                          "the teacher's nearest leg (resync), jaw open; with --teacher-lineup it lines up, then closes")
     ap.add_argument("--slide-on-mm", type=float, default=None,
-                    help="--trigger failing, before the cut: when the gate fires with the stalk within this many mm of "
-                         "the jaw's cut point and the arm clear (no contact with the target, free in the planning copy), "
-                         "the teacher slides on from there (jaw open, lines up, closes) instead of TrussTeacher.rejoin's "
-                         "back-out to the standoff. DAgger trial 2026-11-29: half the stuck hand-overs were an open jaw "
-                         "hovering 2-3 cm short, a normal approach picture whose label elsewhere is 'go in'")
+                    help="--trigger failing, before the cut: when the gate fires with the stalk within this many mm "
+                         "of the jaw's cut point and the arm clear (no contact with the target, free in the planning "
+                         "copy), the teacher slides on from there (jaw open, lines up, closes) instead of "
+                         "TrussTeacher.rejoin's back-out to the standoff. DAgger trial 2026-11-29: half the stuck "
+                         "hand-overs were an open jaw hovering 2-3 cm short, a normal approach picture whose label "
+                         "elsewhere is 'go in'")
     # v8 DAgger round (K7 2026-12-02: "record the dagger round"; report "Where v7 fails and the v8 plan", item 2)
     ap.add_argument("--wait-mm", type=float, default=None,
                     help="--trigger failing: also take over when the jaw's cut point stays within this many mm of the "
