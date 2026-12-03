@@ -588,6 +588,11 @@ def main():
                     help="--record: end the scene, no rescue, when the gate fires on harm before the cut (the judge "
                          "rejects a neighbour moved 15 mm anyway), with a fruit already off, or after the cut with the "
                          "stalk out of the jaw")
+    ap.add_argument("--dry-keep", action="store_true",
+                    help="a replay with the recorder's verdict: without --record, a scene with a hand-over runs on "
+                         "to the teacher's end as a recording does (not just until the truss is in the crate) and "
+                         "generate_truss.judge's keep verdict is logged per scene (would_keep, would_keep_why). "
+                         "Nothing is stored. For comparing takeovers without recording (2026-12-03)")
     ap.add_argument("--teacher-drives", action="store_true",
                     help="--trigger failing's false-alarm check: the teacher plays every scene from the start and the "
                          "gate only logs when it would have fired (it must not, on the teacher)")
@@ -662,6 +667,8 @@ def main():
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
     if a.join_from_here and a.slide_on_mm is None:
         sys.exit("--join-from-here belongs to --slide-on-mm (the slide takeover)")
+    if a.dry_keep and (a.record or not (a.hybrid and a.rejoin)):
+        sys.exit("--dry-keep is the recorder's verdict WITHOUT a recording: --hybrid --rejoin, no --record")
     if a.pre_close_mm is not None and a.trigger != "failing":
         sys.exit("--pre-close-mm belongs to --trigger failing (--hybrid --rejoin)")
     if (a.wait_mm is not None or a.slide_unless_blocked) and a.trigger != "failing":
@@ -1253,8 +1260,9 @@ def main():
                 if t_crate is None and ts.in_crate(robot.info, robot.d, robot.m, k):
                     t_crate = t
                     print(f"  🍅 truss in the crate at {t:.1f} s", flush=True)
-                # --record: the teacher's return home stays in the episode (it ends with T.done above)
-                if t_crate is not None and t - t_crate > AFTER_CRATE_S and (ds is None or handed is None):
+                # --record (and --dry-keep): the teacher's return home stays in the episode (it ends with T.done above)
+                if t_crate is not None and t - t_crate > AFTER_CRATE_S and (
+                        (ds is None and not a.dry_keep) or handed is None):
                     break
                 if vid is not None:
                     vid.add(obs, f"scene {n}/{a.scenes}  seed {seed}  t {t:4.1f} s  closest {closest * 1000:.0f} mm")
@@ -1331,6 +1339,13 @@ def main():
                 rec.update(recorded=kept_ok, record_why=why_rec, record_frames=n_rec)
                 print(f"  {'💾 kept as episode ' + str(kept - 1) if kept_ok else '🗑 not kept: ' + why_rec}"
                       f" ({n_rec} frames from the hand-over; {kept} kept)", flush=True)
+            elif a.dry_keep:   # the same verdict as above, nothing stored
+                would, why_w = (False, "no hand-over") if handed is None else gt.judge(robot, T, t0, watch)
+                if would and not T.done:
+                    would, why_w = False, "the teacher didn't finish in the episode"
+                rec.update(would_keep=would, would_keep_why=why_w)
+                print(f"  {'🧪 would be kept' if would else '🧪 would not be kept: ' + why_w} (--dry-keep: nothing "
+                      f"stored)", flush=True)
             results.append(rec)
             log.write(json.dumps(rec) + "\n"); log.flush()
             verdict = ("✅ success" if ok else
@@ -1444,6 +1459,8 @@ def main():
                                false_alarms=sum(r.get("false_alarm") is not None for r in results),
                                abandoned=sum(bool(r.get("abandoned")) for r in results),
                                blocked=sum(str(r.get("abandoned") or "").startswith("blocked") for r in results))
+            if a.dry_keep:
+                summary.update(would_keep=sum(bool(r.get("would_keep")) for r in results))
             log.write(json.dumps(summary) + "\n")
             held = f"; holds {summary['holds_ok']}/{len(holds)}" if holds else ""
             if "rescued" in summary:
