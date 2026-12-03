@@ -1792,6 +1792,30 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
     Left out by `--dataset.exclude_episodes` (`exclude_v8.json`, 234): v7's 211 back-offs + the 23 non-slide-ins.
     Training `act_teacher_v8s5b64` started 17:04 with train_laptop.sh's recipe; its log: dataset.num_episodes=2100,
     dataset.num_frames=986609 (= the file's counts); decoder cache 226 per worker (not capped).
+  - **v8's result (2026-12-03 23:38; `outputs/notes/2026-12-03_v8_train/readout_040000.txt`, rule written before
+    the run in `../2026-12-03_v8_dagger_straight/TRAINING_READOUT.md`): 99 of 200, v7 20k 122, step 1 116. Not
+    better than v7.** Training 17:04-22:57 (5 h 53 min, 40,000 loop steps = 20k updates, 1.89 steps/s, loss 0.174
+    at 4k, 0.095 at 27k, 0.080 at the end; own memory at most 8.69 GB of the 12 GB cap, no alarm). 20k checkpoint
+    (040000), policy only, 100 per plan, `--img-scale 0.5`, both guards; the three policies on the same 200 scenes
+    (scene, cut point and fruit count equal for all 200):
+    - heldout_v5 52 (v7 62, step 1 61); heldout_v7 47 (60, 55); both 99 (122, 116).
+    - Against v7, 200: both 75, only v8 24, only v7 47, neither 54, exact sign test p 0.01 (heldout_v5 13 / 23,
+      p 0.13; heldout_v7 11 / 24, p 0.04). Against step 1, 200: both 69, only v8 30, only step 1 47, neither 54,
+      p 0.07 (18 / 27, p 0.23; 12 / 20, p 0.22).
+    - Watcher's table on heldout_v5 (10k / 15k / 20k updates): 47 / 26 / 52 (v7 52 / 22 / 62; step 1 49 / 42 /
+      61). Old rule (every fruit inside): 38 / 20 / 45. Cut: 61 / 60 / 70. Closest to the cut point, median:
+      9.8 / 7.2 / 8.8 mm. Commands clipped: 10,917 / 12,709 / 30,712.
+    - Buckets, 200 (v8 / v7 / step 1): ok 99 / 122 / 116; never cut, closed beside the stalk 61 / 37 / 59; never
+      closed 0 / 0 / 1; lost at the cut 27 / 23 / 9; lost later 3 / 5 / 4; spoiled 10 / 13 / 11.
+    - By half of the row (cut point x < 300 mm = near, 110 scenes; else by the crate, 90): ok near 80 / 85 / 82,
+      by the crate 19 / 37 / 34. v8 by the crate: closed beside the stalk 42, lost at the cut 25 (near half 19
+      and 2); step 1: 39 and 9 (near 20 and 0); v7: 27 and 16 (near 10 and 7).
+    - Closed beside the stalk, `aim_close.off_grip_mm` z (short z < -6 / within 6 mm / past z > 6): v8 20 / 24 /
+      17 of 61; step 1 28 / 13 / 18 of 59; v7 2 / 13 / 22 of 37. Lost at the cut, the same split: v8 10 / 16 / 1
+      of 27; step 1 8 / 1 / 0 of 9; v7 9 / 13 / 1 of 23.
+    - ⚠️ One training run per policy: the spread between two runs of one recipe is not measured, so 99 against
+      116 (p 0.07) is not shown to be the rescues' doing. Untested too: the merged set's normaliser statistics,
+      and that the rescues were rolled out with v7 planning every 25 frames while v8 is tested at 100.
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.

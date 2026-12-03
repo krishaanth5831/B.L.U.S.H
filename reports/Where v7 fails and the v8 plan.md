@@ -56,6 +56,14 @@
   left: with a changed takeover a start with the arm or pads already on the truss can still freeze (leg 2,
   straight 3 of 80 scenes; the takeover as recorded freezes in 9, mostly without such a start). Any effect on a
   trained policy is not known.
+- **v8's training (3 Dec, 17:04 to 22:57): 99 of 200, below v7's 122. v8 is not better than v7.** The policy
+  trained on v7 without the back-off rescues plus the 313 new slide-in rescues (`act_teacher_v8s5b64`, v7's recipe)
+  solves 52 of 100 on heldout_v5 and 47 of 100 on heldout_v7. Scene by scene against v7 20k: 24 scenes only v8
+  solves, 47 only v7 solves (p 0.01), so it is shown to be worse. Against the same data without the new rescues
+  (step 1, 116 of 200) it is 17 lower, which is not shown to be a difference (p 0.07). The near half of the row is
+  as before (80 of 110; v7 85). The loss sits in the half by the crate: 19 of 90, against v7's 37. There the truss
+  is lost at the cut far more often than in step 1 (25 scenes against 9). The rescues were meant to cut the closes
+  beside the stalk; that count did not fall (61 scenes, step 1 59). **v7 20k stays the policy to beat.**
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -250,8 +258,9 @@ the round was recorded again with the straight takeover (same policy, roll-out a
 on disk and is packed for Drive), and v8 is trained on v7 without its 211 back-off rescues plus the new slide-in
 rescues, at 320x240 as v7.** The second take is in (3 Dec, 10:35 to 16:46): 336 kept rescues, of them 313
 slide-ins; their first command sits a median 0.62 norm units from the arm and never 2 or more, where the first
-take's sat 6.54 away (item 2). **The v8 training runs since 3 Dec 17:04** (`act_teacher_v8s5b64`: 2,100 episodes,
-986,609 frames, v7's recipe). The teacher's freeze in a takeover is traced to its path follower and a fix is in
+take's sat 6.54 away (item 2). **The v8 training ran 3 Dec 17:04 to 22:57** (`act_teacher_v8s5b64`: 2,100 episodes,
+986,609 frames, v7's recipe). **Its 20k checkpoint scores 99 of 200 against v7's 122 (p 0.01) and step 1's 116
+(p 0.07): not better than v7 (item 2, "Result, 3 Dec 23:38").** The teacher's freeze in a takeover is traced to its path follower and a fix is in
 the code, switched off (item 2).
 Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper
 (below).
@@ -498,6 +507,63 @@ Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
      (`outputs/notes/2026-12-03_v8_dagger_straight/TRAINING_READOUT.md`): its 20k against v7 20k at 100 per plan
      on 200 scenes, scene by scene, then against item 1's 20k, then the failure buckets. Notes:
      `outputs/notes/2026-12-03_v8_train`.
+
+     **Result, 3 Dec 23:38** (`readout.sh` → `readout_040000.txt` in those notes; the training ran 17:04 to
+     22:57, 5 h 53 min, loss 0.08 at the end). All three policies: 20k updates, 100 actions per plan, the same
+     200 scenes with the same settings (checked: scene, cut point and fruit count equal for all 200).
+
+     | 20k checkpoint, 100 per plan | heldout_v5 (100) | heldout_v7 (100) | both (200) |
+     |---|---|---|---|
+     | v7 (`act_teacher_v7s5b64`) | 62 | 60 | 122 |
+     | item 1: v7 without the 211 back-off rescues | 61 | 55 | 116 |
+     | **v8: item 1's data + 313 slide-in rescues** | **52** | **47** | **99** |
+
+     | v8 against | both solve | only v8 | only the other | neither | sign test p |
+     |---|---|---|---|---|---|
+     | v7, 200 scenes | 75 | 24 | 47 | 54 | 0.01 |
+     | item 1, 200 scenes | 69 | 30 | 47 | 54 | 0.07 |
+
+     Per list against v7: heldout_v5 13 / 23 (p 0.13), heldout_v7 11 / 24 (p 0.04); against item 1: 18 / 27
+     (p 0.23) and 12 / 20 (p 0.22).
+
+     - **"Better than v7" (more than 122 of 200) is not met, and v8 is shown to be worse than v7** (p 0.01).
+     - **Against item 1, the same data without the new rescues, no difference is shown** (17 scenes lower,
+       p 0.07). So the rescues did not help; that they hurt is not shown.
+     - What I wrote down beforehand ("total within about 10 scenes of v7 either way, more likely a little above
+       than below") was wrong: it is 23 below.
+     - Its own checkpoints on heldout_v5: 10k 47, 15k 26, 20k 52 (v7: 52 / 22 / 62; item 1: 49 / 42 / 61).
+
+     Where the failures sit (`buckets.py`, 200 scenes each; a description after the fact, not a test):
+
+     | | ok | never cut: closed beside the stalk | never cut: never closed | lost at the cut | lost later | spoiled |
+     |---|---|---|---|---|---|---|
+     | v7 | 122 | 37 | 0 | 23 | 5 | 13 |
+     | item 1 | 116 | 59 | 1 | 9 | 4 | 11 |
+     | v8 | 99 | 61 | 0 | 27 | 3 | 10 |
+
+     | success by half of the row | near half (110) | half by the crate (90) |
+     |---|---|---|
+     | v7 | 85 | 37 |
+     | item 1 | 82 | 34 |
+     | v8 | 80 | 19 |
+
+     | closed beside the stalk: where the stalk was (z along the fingers) | n | short of the blade (z < -6 mm) | within 6 mm | past (z > 6 mm) |
+     |---|---|---|---|---|
+     | v7 | 37 | 2 | 13 | 22 |
+     | item 1 | 59 | 28 | 13 | 18 |
+     | v8 | 61 | 20 | 24 | 17 |
+
+     - The count the rescues were aimed at, closes beside the stalk with the stalk more than 6 mm short of the
+       blade, went from 28 to 20. The closes beside the stalk as a whole did not fall (59 to 61): more of them now
+       happen with the stalk within 6 mm of the blade line (13 to 24).
+     - Trusses lost at the cut went from 9 to 27, and 25 of the 27 are in the half by the crate (item 1: 9 of 9
+       there; v7: 16 of 23).
+     - The near half is unchanged within a few scenes. The half by the crate fell to 19 of 90: closes beside the
+       stalk 42, lost at the cut 25.
+     - ⚠️ Not tested, so no cause is claimed: one training run per policy (how far two runs of the same recipe
+       differ is not measured); the picture and joint statistics v8 is normalised with are the merged set's, a
+       little different from v7's and item 1's; and the rescues were rolled out with v7 planning every 25 frames,
+       while v8 is tested planning every 100.
 
      What was estimated before that, for the record: at 44 % kept (33 to 55) 300 rescues need
      about 680 played scenes instead of 874, about 4 to 6 hours at three jobs with nothing else running (the
