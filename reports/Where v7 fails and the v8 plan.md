@@ -223,16 +223,17 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 3 Dec 08:15** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+**Status, 3 Dec 08:30** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
 is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
 and checked, and the full round is recorded as designed (3 Dec 00:18 to 07:58: 12 parts of 25 kept rescues = 300,
-every part separately named and nothing merged; the check of the stored videos is running). ⚠️ A check on 3 Dec
-corrects an earlier claim of this report: about 4 in 10 kept rescues begin by moving the jaw 1 cm or more AWAY from
-the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). Two changed
-takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off); nothing is recorded
-with either. Three questions are open for K7: keep the back-off rescues or not (v7's 211 and this round's 23),
-plan every 25 or every 100, and use the round's rescues as recorded or record again with a changed takeover. Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122,
-below). Item 4 is done on paper (below).
+every part separately named and nothing merged; the stored videos of all 12 parts pass the check, at both sizes). ⚠️
+A check on 3 Dec corrects an earlier claim of this report: about 4 in 10 kept rescues begin by moving the jaw 1 cm
+or more AWAY from the stalk, in a jump (below; measured on a replay of the trial's 25, not on the round's 300). Two
+changed takeovers are written and replayed (in `eval_truss.py` as `--join-from-here`, default off); nothing is
+recorded with either. Three questions are open for K7: keep the back-off rescues or not (v7's 211 and this round's
+23), plan every 25 or every 100, and use the round's rescues as recorded or record again with a changed takeover.
+Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper
+(below).
 
 0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
    like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
