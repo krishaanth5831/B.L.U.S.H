@@ -41,8 +41,8 @@
 - **v8 step 2 (recording 3 Dec): the new round's rescues slide in, but about 4 in 10 first jump 1 cm or more away
   from the stalk.** The teacher starts its slide on the nearest point of its own path, not where the arm stands. A
   smoother takeover is written and replayed on 38 scenes: the jump is gone (the jaw's largest move in one frame 19 mm
-  → 2 mm) and 7 of 8 frozen rescues work. A third still draw back 1 cm or more, smoothly, to get the stalk between
-  the fingers. Nothing is recorded with it; whether it changes a trained policy is not known.
+  → 2 mm) and 7 of 8 frozen rescues work. A third still draw back 1 cm or more, smoothly, because the teacher still
+  returns to its planned approach line. Nothing is recorded with it; whether it changes a trained policy is not known.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -332,8 +332,9 @@ is done on paper (below).
      when the stalk stands beside the jaw, so a pull-back along the fingers did not show on it. Measured as the
      distance from jaw to stalk, in the replay of the 25 kept scenes: it grows by 1 cm or more in 10 of the 24 that
      cut, by 2 cm or more in 4 (most 5 cm), within the first two to four frames. The stalk itself stays still in 9
-     of the 10. Some of this belongs to the rescue: a stalk beside the jaw cannot get between the fingers by a
-     sideways move, so the jaw has to draw back, line up and come in.
+     of the 10. The reason is the teacher's path: it does not go straight to the stalk, it first goes back onto
+     its planned approach line and comes in along that. Whether the pull-back is ever needed is not known: in 5 of
+     these 10 scenes the stalk was already within 5 mm of the middle of the open jaw (in its closing direction).
    - **A slide-in rescue starts with a jump, and the jump is that move away.** The teacher's first recorded command
      is a median 7.4 joint units from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode
      it is 1.6, in v7's 211 back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own
