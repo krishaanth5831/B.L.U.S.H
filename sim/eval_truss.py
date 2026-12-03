@@ -88,6 +88,7 @@ Without them the policy runs exactly as before (ACT's own select_action).
     python eval_truss.py <policy> --headless --no-dr --no-yolo --n-action-steps 100 --refine-aim 10 ...
 """
 import argparse
+import copy
 import gc
 import json
 import os
@@ -353,16 +354,51 @@ def show(obs, label):
     return cv2.waitKey(1) & 0xFF
 
 
-def resync_leg(T, state_norm, name):
+def recut_leg(g, q, how):
+    """--join-from-here: start path leg g at the arm's pose q (norm units, 5 joints), in place.
+    "leg" = Leg.trim_to: q, then the leg's way-points AFTER its point nearest q. ⚠️ Nearest in JOINT space: that point
+    can lie well back along the fingers, so the jaw first draws away from the stalk (replays 2026-12-03: 12 of 38
+    rescues by 10 mm or more; the old takeover 20).
+    "straight" = q, then the leg's LAST way-point only: a straight line in joint space to the leg's end, without
+    going back onto the planned approach line (the same 38 scenes: 4 by 10 mm or more; the policy's own last 0.8 s
+    before the hand-over shows 0 to 1). In about 11 of the 38 the arm already stood past the leg's last inner
+    way-point and both modes drive the same line. ⚠️ Nothing on that line is planned around. slide_clear checks it,
+    but only with --slide-unless-blocked and not for a pre-close takeover."""
+    g.trim_to(q)
+    if how == "straight" and len(g.W) > 2:
+        g.W = np.vstack([g.W[0], g.W[-1]])
+        seg = np.linalg.norm(np.diff(g.W, axis=0), axis=1)
+        g.cum = np.r_[0.0, np.cumsum(seg)]
+        g.L = float(g.cum[-1])
+
+
+def resync_leg(T, state_norm, name, from_here=None):
     """TrussTeacher.resync onto ONE named leg (its nearest point to the arm) instead of the nearest of several: the
     pre-close takeover must slide on from where the policy stopped short (DAgger trial 2026-11-29: resync picked
     to_standoff once and backed the arm all the way out). Kept here so truss_teacher.py stays as the v7 recording runs
-    it. Returns the leg's name."""
+    it. Returns the leg's name.
+    from_here (--join-from-here, 2026-12-02, default off): the leg is first re-cut to begin at the arm's own pose
+    (Leg.trim_to: the arm's pose, then the leg's way-points after its nearest point), so the teacher's first command
+    is one look-ahead from the arm. ⚠️ Without it the first command sits on the leg, a median 7.4 norm units from the
+    arm in the v8 trial's 25 kept rescues and 7.8 in v7's 80 slide-ins (1.6 in a plain teacher episode;
+    outputs/notes/2026-12-02_v8_dagger/first_frame_jump.py), and the sag integrator starts on that whole offset.
+    Replayed 2026-12-03 on 38 scenes of the v8 trial, off / "leg" / "straight" (same notes, three_ways.py):
+    takeovers that never reach the close 8 / 1 / 0, first command 5.5 / 0.1 / 0.1 norm units (median), the jaw's
+    largest move in one frame 19 / 2 / 1 mm, the jaw drawn 10 mm or more away from the stalk before it comes in
+    20 / 12 / 4. ⚠️ The 38 scenes were picked by the trial's outcome, and NOTHING has been recorded with it: whether
+    its rescues pass the keep rules as often is not known.
+    ⚠️ Not cured: an arm held by contacts at the hand-over still winds the sag integrator up to its clamp and the
+    leg runs backwards (1 of 38 in each mode: seed 10600059 with "leg" froze, 10600047 with "straight" closed 8 mm
+    short of the blade line)."""
     q = np.asarray(state_norm, float)[:5]
     k = [g.name for g in T.legs].index(name)
     g = T.legs[k]
     T.i, T.n_in_leg, T.stall, T.q_prev = k, 0, 0, None
-    T.s = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+    if from_here and g.W is not None:
+        recut_leg(g, q, from_here)           # this scene's teacher only: a new one is planned per scene
+        T.s = 0.0
+    else:
+        T.s = 0.0 if g.W is None else g.project(q, 0.0, g.L)
     T.I = np.zeros(5)
     return g.name
 
@@ -371,7 +407,7 @@ SLIDE_CHECK_POINTS = 8    # --slide-unless-blocked: way-points along the rest of
 #                           each segment is still checked in rrt.Checker's own small steps)
 
 
-def slide_clear(T, state_norm, target):
+def slide_clear(T, state_norm, target, from_here=None):
     """--slide-unless-blocked (v8 DAgger round, K7 2026-12-02): can the teacher slide in from where the policy left the
     arm? Every pose on the way, from the arm's pose onto the slide_in leg (its nearest point, where resync_leg puts
     the teacher) and along the rest of the leg, in rrt.STEP steps, is checked with the teacher's own planning check
@@ -379,13 +415,23 @@ def slide_clear(T, state_norm, target):
     itself). Blocked = something NEW: what the arm already touches where it stands is allowed (it is there; the
     planner's model also flagged a pose the physics holds, "self: upper_arm / wrist_camera_mount"), and so is the
     target's own peduncle, which the jaw must reach to cut. ⚠️ Without those two the smoke test of 2026-12-02 blocked
-    8 of 9 rescues (7 on the target's own peduncle). Returns (True, None) or (False, what blocked)."""
+    8 of 9 rescues (7 on the target's own peduncle). Returns (True, None) or (False, what blocked).
+    from_here (--join-from-here leg / straight): the way checked is the one resync_leg will drive, the leg re-cut to
+    begin at the arm's pose by recut_leg, way-point by way-point (on a copy: the teacher's own leg is left alone here).
+    Its two answers on replays (2026-12-03): "free" 38 of 38 in both modes on the trial's scenes; on the 4 scenes the
+    v8 round dropped as blocked, "leg" blocked 2 of 4 and "straight" 2 of 3 (the same blockers as the old check),
+    and where it said "free" the truss ended in the crate (notes: "The four blocked scenes"). n = 4."""
     g = T.legs[[x.name for x in T.legs].index("slide_in")]
     q = np.asarray(state_norm, float)[:5]
     rad = lambda qn: T.fm.norm_to_rad(np.r_[np.asarray(qn, float)[:5], 0.0])[:5]   # noqa: E731
     allowed = set(T.chk.hits(rad(q), **T.kw)) | {f"{target}_peduncle"}
-    s0 = 0.0 if g.W is None else g.project(q, 0.0, g.L)
-    pts = [rad(q)] + [rad(g.point(s)) for s in np.linspace(s0, g.L, SLIDE_CHECK_POINTS)]
+    if from_here and g.W is not None:
+        g = copy.deepcopy(g)
+        recut_leg(g, q, from_here)
+        pts = [rad(w) for w in g.W]
+    else:
+        s0 = 0.0 if g.W is None else g.project(q, 0.0, g.L)
+        pts = [rad(q)] + [rad(g.point(s)) for s in np.linspace(s0, g.L, SLIDE_CHECK_POINTS)]
     for qa, qb in zip(pts[:-1], pts[1:]):
         n = max(2, int(np.ceil(np.abs(qb - qa).max() / rrt.STEP)) + 1)
         for u in np.linspace(0.0, 1.0, n)[1:]:
@@ -522,6 +568,14 @@ def main():
                          "slides in when slide_clear() finds the way free (contact with the target is allowed); when "
                          "it is blocked the scene is abandoned (not recorded) instead of the back-off rejoin, so no "
                          "rescue begins by backing off near the stalk (v7's round: 211 of 300 did)")
+    ap.add_argument("--join-from-here", nargs="?", const="leg", default=None, choices=("leg", "straight"),
+                    help="with --slide-on-mm: a slide takeover starts at the arm's own pose (the slide_in leg is "
+                         "re-cut to begin where the arm stands, resync_leg from_here) instead of jumping onto the "
+                         "leg's nearest point. Off = as every recording so far (v7's round, the v8 trial and round). "
+                         "Replayed only (2026-12-03, 38 scenes, off / leg / straight: frozen slides 8 / 1 / 0, first "
+                         "command 5.5 / 0.1 / 0.1, the jaw drawn 10 mm+ away first 20 / 12 / 4); nothing has been "
+                         "recorded with it. 'leg' (the default with the flag): onto the leg's way-points after its "
+                         "nearest point; 'straight': a straight joint-space line to the leg's end (recut_leg)")
     ap.add_argument("--record-like", default=None, metavar="REPO_ID",
                     help="--record: check and store the recording like this local dataset (its features and picture "
                          "storage) instead of the checkpoint's own: a policy trained on a shrunk dataset (v7_s5, "
@@ -606,6 +660,8 @@ def main():
         sys.exit("--record needs --hybrid --rejoin (it records the teacher's finish)")
     if a.trigger == "failing" and not (a.hybrid and a.rejoin) or a.teacher_drives and a.trigger != "failing":
         sys.exit("--trigger failing needs --hybrid --rejoin; --teacher-drives needs --trigger failing")
+    if a.join_from_here and a.slide_on_mm is None:
+        sys.exit("--join-from-here belongs to --slide-on-mm (the slide takeover)")
     if a.pre_close_mm is not None and a.trigger != "failing":
         sys.exit("--pre-close-mm belongs to --trigger failing (--hybrid --rejoin)")
     if (a.wait_mm is not None or a.slide_unless_blocked) and a.trigger != "failing":
@@ -1104,6 +1160,9 @@ def main():
                         g_t = T.legs[min(T.i, len(T.legs) - 1)]
                         w_now["leg"] = g_t.name
                         w_now["leg_s"] = None if g_t.W is None else round(float(T.s / max(g_t.L, 1e-9)), 3)
+                        w_now["sag_I"] = [round(float(v), 2) for v in T.I]     # the sag integrator, norm units
+                        if g_t.W is not None:                                  # the leg's length and look-ahead
+                            w_now["leg_L"], w_now["leg_lead"] = round(float(g_t.L), 2), round(float(g_t.lead), 3)
                     if ex is not None:     # --inference-delay / --refine-aim: "plan" / "refresh" in this frame
                         w_now["plan"] = ex.last if handed is None else None
                     if robot.cutters[k].cut_t is None:
@@ -1161,20 +1220,21 @@ def main():
                         near_slide = (a.slide_unless_blocked and pre_close is None and robot.cutters[k].cut_t is None
                                       and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm)
                         if near_slide:
-                            clear_, blocked_ = slide_clear(T, st_norm, t_info["name"])
+                            clear_, blocked_ = slide_clear(T, st_norm, t_info["name"],
+                                                           from_here=a.join_from_here)
                             if not clear_:
                                 abandoned = f"blocked: {blocked_} ({why})"
                                 print(f"  ✋ no rescue at {t_fail} s ({abandoned})", flush=True)
                                 break
                         if pre_close is not None or near_slide:   # closing short / near and clear: slide on, jaw open
                             T.reset()
-                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in", from_here=a.join_from_here)
                         elif (robot.cutters[k].cut_t is None and a.slide_on_mm is not None
                               and where_hand["stalk_to_jaw_mm"] <= a.slide_on_mm and where_hand["arm_contacts"] == 0
                               and T.chk.free(T.fm.norm_to_rad(np.r_[np.asarray(st_norm, float)[:5], 0.0])[:5],
                                              **T.kw)):
                             T.reset()                        # near and clear: slide on, as the v7 wobble's teacher
-                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in")
+                            leg_hand = "slide:" + resync_leg(T, st_norm, "slide_in", from_here=a.join_from_here)
                         elif robot.cutters[k].cut_t is None:
                             try:
                                 leg_hand = "rejoin:" + T.rejoin(st_norm)
