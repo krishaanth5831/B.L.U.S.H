@@ -38,6 +38,11 @@
   jaw never closes in 6 of 200 scenes at 25 per plan (v7: 45), and the policy scores 113 of 200 there against v7's 94
   (p 0.05). At 100 per plan, where v7 does not hesitate, nothing changes: 116 against v7's 122 (p 0.55). So the
   policy without them scores the same at either interval, and no policy beats v7 at 100 per plan.
+- **v8 step 2 (recording 3 Dec): the new round's rescues slide in, but about 4 in 10 first jump 1 cm or more away
+  from the stalk.** The teacher starts its slide on the nearest point of its own path, not where the arm stands. A
+  smoother takeover is written and replayed on 38 scenes: the jump is gone (the jaw's largest move in one frame 19 mm
+  → 2 mm) and 7 of 8 frozen rescues work. A third still draw back 1 cm or more, smoothly, to get the stalk between
+  the fingers. Nothing is recorded with it; whether it changes a trained policy is not known.
 - **v8:** first test v7 without the 211 back-off rescues (a laptop retrain, no recording). Then a DAgger round whose
   rescues slide in and close from near the stalk, recorded with the policy planning every 25 frames. Add the
   cool-down with weight averaging that is already on the list. A camera nearer the crate end is a separate, rig-level
@@ -214,11 +219,15 @@ the standard remedy. The one blend tried (v6b64 15k+20k+25k) did not help.
 
 Ranked by what the evidence supports and by cost. Recording and training need K7's go; item 0 needs neither.
 
-**Status, 3 Dec 02:00** (K7 gave the go for items 1-4 that day): item 0 done, no gain. Item 1 done: the hesitation
-is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded and checked (below); the full round
-records since 00:18 as designed (parts 00 and 01 done, 25 kept each), every part separately named and nothing merged. Three questions are open for K7: keep
-the 211 rescues or not, plan every 25 or every 100, smooth the teacher's takeover first or not. Item 3 is done:
-the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 is done on paper (below).
+**Status, 3 Dec 04:30** (K7 gave the go for items 1-4 on 2 Dec): item 0 done, no gain. Item 1 done: the hesitation
+is gone and the loss at 25 per plan with it; at 100 per plan nothing changes (below). Item 2: the trial is recorded
+and checked; the full round records since 00:18 as designed (parts 00 to 05 done, 25 kept each, parts 06 to 11 to
+follow), every part separately named and nothing merged. ⚠️ A check on 3 Dec corrects an earlier claim of this
+report: about 4 in 10 kept rescues begin by moving the jaw 1 cm or more AWAY from the stalk, in a jump (below). A
+smoother takeover is written and replayed; nothing is recorded with it. Three questions are open for K7: keep the
+211 rescues or not, plan every 25 or every 100, and use the round's rescues as recorded or record again with the
+smoother takeover. Item 3 is done: the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4
+is done on paper (below).
 
 0. **The same policy played differently: done 2 Dec, no gain** (K7 2026-12-02: "try playing around with things
    like chunk size, refiner, blend and inference delay"). v7 20k, nothing trained, 100 scenes per setting on
@@ -295,7 +304,8 @@ the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 
    - it starts closing with the stalk outside the cutting zone, or
    - it is stuck short.
 
-   From within about 4 cm it slides in, lines up and closes: it never backs off first. Today `--slide-on-mm 40`
+   From within about 4 cm it slides in, lines up and closes: it never backs off first. (As recorded, about 4 in 10
+   kept rescues do draw the jaw back 1 cm or more before they come in: see the checks below.) Today `--slide-on-mm 40`
    only does that when the way in is clear, otherwise it rejoins via the standoff. Back off only when sliding in
    would hit something. v7's round shows the size is not the lever (300 rescues, about 0 net). The content is.
 
@@ -303,28 +313,60 @@ the cool-down from v7 20k shows no gain (116 of 200 against 122, below). Item 4 
    80 fresh scenes from seed 10600000; recorded at 640x480 as v6). The policy finished 20 scenes without help. In 12
    the gate fired after the damage was done (9 a neighbour already swung 15 mm or more), so those had no rescue. The
    teacher took over in 48 and 35 of those ended in the crate. **25 were kept (31 % of the scenes): all 25 begin with
-   the slide-in** (none backs off, no slide was blocked), 20 of them on the new trigger (the jaw within 30 mm of the
+   the slide-in** (none goes back by the standoff, no slide was blocked), 20 of them on the new trigger (the jaw within 30 mm of the
    stalk for 2 s without closing). Of the 23 rescues not kept, 7 never cut (the teacher froze, see the checks), 9
    moved a neighbour or knocked a fruit off, 4 stalled a joint, 2 never lined the stalk up, 1 missed the crate. A kept rescue is about 350 frames and 27 MB of video
    at 640x480. 300 kept means about 970 scenes.
 
-   **Checks on the trial, 2 Dec evening** (replays with a per-frame trace, nothing recorded;
+   **Checks on the trial, 2 and 3 Dec** (replays with a per-frame trace, nothing recorded;
    `outputs/notes/2026-12-02_v8_dagger/`):
    - **The 7 that never cut: the teacher froze on its slide with the jaw open.** An earlier version of this report
      said the jaw closed beside the stalk; it never closed. In 6 of the 7 the policy had already pushed the jaw
      past the stalk when the teacher took over. The teacher then moved back along its slide path and stopped
-     part-way, with the arm free, until the scene's 45 s ran out. The likely cause is the teacher's sag correction
-     taking the hand-over offset for sag; a replay that logs it is still to run.
-   - **The kept rescues do not start with a retreat.** Tracked by the jaw's own position, 1 of 25 pulls back from
-     the stalk (9 mm, for 0.13 s).
-   - **But a slide-in rescue starts with a jump.** The teacher's first recorded command is a median 7.4 joint units
-     from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode it is 1.6, in v7's 211
-     back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own 80 slide-in rescues
-     have the same jump (7.8; 66 of 80 at 5 or more), and both policies trained on them. No run exists without
-     them, so whether it harms is unknown. The full round takes these from 80 to 380 episodes.
+     part-way, with the arm free, until the scene's 45 s ran out. **Cause, replayed on 3 Dec with the teacher's sag
+     correction logged:** 5 of the 7 froze again. In 4 of them the sag correction had taken the hand-over offset
+     for sag, and held the arm back by as much as the teacher's next step asked it forward. The fifth is thrown
+     4 cm off the stalk by the first command and then rests against a contact.
+   - ⚠️ **Correction, 3 Dec: about 4 in 10 kept rescues begin by moving AWAY from the stalk.** This report said they
+     do not retreat (1 of 25). That measure looked along the line from the jaw to the stalk, which points sideways
+     when the stalk stands beside the jaw, so a pull-back along the fingers did not show on it. Measured as the
+     distance from jaw to stalk, in the replay of the 25 kept scenes: it grows by 1 cm or more in 10 of the 24 that
+     cut, by 2 cm or more in 4 (most 5 cm), within the first two to four frames. The stalk itself stays still in 9
+     of the 10. Some of this belongs to the rescue: a stalk beside the jaw cannot get between the fingers by a
+     sideways move, so the jaw has to draw back, line up and come in.
+   - **A slide-in rescue starts with a jump, and the jump is that move away.** The teacher's first recorded command
+     is a median 7.4 joint units from where the arm stands (19 of the 25 at 5 or more). In a normal teacher episode
+     it is 1.6, in v7's 211 back-off rescues 1.2. In the replay the jaw moves a median 14 mm in one frame. v7's own
+     80 slide-in rescues have the same jump (7.8; 66 of 80 at 5 or more), and both policies trained on them. No run
+     exists without them, so whether it harms is unknown. The full round takes these from 80 to 380 episodes.
+   - **A smoother takeover (`--join-from-here`), written and replayed on 3 Dec; nothing is recorded with it.** The
+     teacher starts its slide at the arm's own position instead of on the nearest point of its path. The same 38
+     scenes both ways (the trial's 25 kept rescues and 13 of its failed ones; replays, so outcomes can flip, and
+     scenes picked by their outcome, so the success counts say little):
+
+     | 38 scenes | takeover as recorded | smoother takeover |
+     |---|---|---|
+     | frozen until the scene ended | 8 | 1 |
+     | cut | 30 | 37 |
+     | first command, joint units from the arm: median / most | 5.5 / 40.3 | 0.1 / 0.7 |
+     | largest jaw move in one frame: median / most | 19 mm / 36 mm | 2 mm / 6 mm |
+     | jaw first moves 1 cm or more / 2 cm or more away from the stalk (of those that cut) | 16 / 6 of 30 | 12 / 2 of 37 |
+     | start with the jaw already past the stalk | 13: 6 cut, 7 froze | 16: 15 cut, 1 froze |
+
+     It takes out the jump and 7 of the 8 freezes. It does not take out the pull-back: a third of its rescues still
+     draw back 1 cm or more before they come in, smoothly over about 0.2 s. The one freeze left is an arm held by
+     contacts, which this does not touch. Not measured: how many of these rescues would pass the keep rules (the
+     replays did not record), and any effect on a trained policy.
    - **The round as designed fits one of four combinations.** 20 of the 25 kept rescues come from the "waited"
      trigger, and the waiting only shows with v7's data played at 25 per plan (21 of 100 scenes never close; step
      1's policy 2; at 100 per plan 0 and 1 of 200).
+   - **The same trial with item 1's policy** (the same 80 scenes, 3 Dec; a recording run, not a policy test): the
+     teacher took over in 34 scenes against 48 and 13 rescues were kept against 25: 8 slide-ins and 5 that go back
+     by the standoff. Takeovers because the jaw waited near the stalk fell from 36 to 15. A round recorded with that
+     policy would need about three times the scenes for each kept slide-in (10 against 3.2).
+   - **Back-offs in the round.** When the jaw is stuck 45 to 65 mm from the stalk, just outside the 4 cm line, the
+     teacher goes back by the standoff, as the switches say. 3 of the 25 kept rescues in part 00 and 3 in part 01
+     are of this kind (none in the trial). Each part's log names them, so they can be left out, as v7's 211 were.
    - The trial drew 104 seeds. For 24 the teacher had no plan, and those were skipped before the policy played:
      80 scenes were played.
 3. **Cool-down with weight averaging** (already on K7's list): 5k updates with the learning rate falling to 0 and
