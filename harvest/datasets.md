@@ -28,6 +28,32 @@
 > `Policies`, `blush_sim_states` → `Sim states`, `My Drive/v7_new_episodes_2026-11-30` →
 > `Datasets/blush_sim_teacher_v7_new_episodes (640x480 tars)`.
 
+> **2026-12-04: the Hub is in use again, for the length of one run** (K7's answer that morning: "Hugging Face
+> pass-through"). The v8 training on Colab's free T4 (`act_teacher_v8s5b64_t4`, `sim/colab_train_act_v8.ipynb`) reads
+> its data from the Hub and saves its checkpoints there, so a stopped session can be restarted without a Drive
+> pop-up. Four private repos, all to be copied to Drive and deleted again when the run is over (K7 is asked first):
+>
+> | Repo | What |
+> |---|---|
+> | dataset `krish5831/blush_sim_teacher_v8_s5` | the merged v8 training set at 320x240: 2,334 episodes, 1,085,902 frames, 228 files, 35.1 GB. Uploaded from the laptop 09:13-11:26, checked file by file (`hub_datasets.py upload`: "ALL VERIFIED"). ⚠️ Until the copy to Drive, the laptop and the Hub hold its only two copies |
+> | dataset `krish5831/blush_sim_teacher_v8s5_straight_p00` | one small part (28 rescues, 0.3 GB), only for the T4 speed check (`sim/scripts/colab_speedtest.py`) |
+> | model `krish5831/blush_sim_act_v8s5b64_t4` | the run's checkpoints, one every 2,500 updates |
+> | model `krish5831/blush_sim_act_v8s5b64_t4_aux` | the smoke test's two checkpoints and the training log (pushed every 5 min while it changes) |
+>
+> **Laptop clean-up the same day** (K7: "free up space on my laptop for things which are already backed up to
+> drive"; each group confirmed by K7 before deleting; 66 GB freed). Deleted from the laptop:
+> - `~/Desktop/v8_dagger_round_2026-12-03` and `~/Desktop/v8_dagger_straight_2026-12-03` (the 30 tar/manifest files
+>   K7 dragged to Drive on 12-03; names and sizes compared with the Drive page,
+>   `outputs/notes/2026-12-04_v8_colab/cleanup_drive_check.txt`).
+> - The 26 unpacked 640x480 recordings those tars were made from (`blush_sim_teacher_v8_dagger_p00-p11`, `_trial`,
+>   `_trial_nobackoff`, `blush_sim_teacher_v8_straight_p00-p11` in the lerobot cache; every file was in its tar with
+>   the same size). ⚠️ Drive now holds the only 640x480 copy of both v8 rounds.
+> - `blush_sim_teacher_v7_s5`'s `videos/` and `data/` (28.8 GB; on Drive as 15 tar pieces, and the same 1,998
+>   episodes are inside `blush_sim_teacher_v8_s5`). Its `meta/` stays on the laptop: the tests of v7 policies read it.
+>
+> Still on the laptop: `blush_sim_teacher_v8_s5` (33 GB) and the 320x240 parts `blush_sim_teacher_v8s5_*` (7.8 GB,
+> not on Drive).
+
 LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
 the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and
 what each one is for. Add a row the day something is made.
