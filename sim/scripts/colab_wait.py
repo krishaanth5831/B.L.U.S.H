@@ -34,8 +34,8 @@ POLL_S = 120                                      # the log comes every 5 min, a
 
 
 def hub_state(api, model_repo, aux_repo):
-    """(steps of the complete checkpoints, newest log's name, its age in minutes, the step it shows, its last
-    metrics line)."""
+    """(steps of the complete checkpoints, newest log's name, its age in minutes, the progress bar's last reading,
+    its last metrics line)."""
     parts = {}
     for f in api.list_repo_files(model_repo):
         p = f.split("/")
@@ -51,7 +51,9 @@ def hub_state(api, model_repo, aux_repo):
     text = open(hf_hub_download(aux_repo, newest, force_download=True), errors="replace").read()
     at = re.findall(r"(\d+)/(\d+) \[", text)      # tqdm's "12345/50000 [": exact, the INFO lines round to "12K"
     metrics = [ln for ln in text.replace("\r", "\n").split("\n") if "updt_s:" in ln]
-    return steps, newest, age, (int(at[-1][0]) if at else None), (metrics[-1][-150:] if metrics else "")
+    # ⚠️ after a restart the bar counts the steps that were left ("1123/47500" = 1,123 steps into this session)
+    return steps, newest, age, (f"{at[-1][0]}/{at[-1][1]} of this session" if at else None), (
+        metrics[-1][-150:] if metrics else "")
 
 
 def tested(run, scenes):
