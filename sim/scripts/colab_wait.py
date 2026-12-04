@@ -13,6 +13,9 @@ tab shows.
           exit 0  the 25-scene test of that step is in: prints the checkpoint table
           exit 3  STOPPED: that step is not on the Hub yet and the log has been quiet for --stale-min minutes
           exit 4  --timeout-min is over
+    python sim/scripts/colab_wait.py RUN MODEL_REPO AUX_REPO --hub-step 2500
+        the same waiting and the same exits, but done as soon as that step's checkpoint is complete on the Hub
+        (weights AND training state: what a restart needs); no test is waited for
 ⚠️ Run it IPv4-only on the home Wi-Fi (the IPv6 route to huggingface.co is dead, memory note 2026-11-28):
     systemd-run --user --wait --pipe -q -p "RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK" bash -c "..."
 Needs the lerobot-mj4 env (huggingface_hub) and the HF token on the laptop. Reads only; changes nothing on the Hub.
@@ -60,6 +63,7 @@ def main():
     ap.add_argument("run"); ap.add_argument("model_repo"); ap.add_argument("aux_repo")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--step", type=int, help="wait for the test of this step")
+    ap.add_argument("--hub-step", type=int, help="wait only until this step's checkpoint is complete on the Hub")
     ap.add_argument("--scenes", type=int, default=25)
     ap.add_argument("--stale-min", type=float, default=25, help="a log this quiet = the session has stopped (it is "
                     "pushed every 5 min; a checkpoint push or a Hub hiccup can skip one or two)")
@@ -76,21 +80,26 @@ def main():
             print("   " + metrics, flush=True)
         return steps, age
 
-    if a.status or a.step is None:
+    want = a.hub_step if a.hub_step is not None else a.step   # the step whose checkpoint is waited for
+    if a.status or want is None:
         line()
         print(checkpoint_table.table(a.run, a.scenes))
         return 0
     t0 = time.time()
     while True:
-        if a.step in tested(a.run, a.scenes):
+        if a.hub_step is None and a.step in tested(a.run, a.scenes):
             line()
             print(checkpoint_table.table(a.run, a.scenes))
             return 0
         try:
             steps, _newest, age, _at, _metrics = hub_state(api, a.model_repo, a.aux_repo)
-            if a.step not in steps:               # still to be trained: is the session alive?
+            if a.hub_step in steps:               # --hub-step: on the Hub with weights and training state
+                print(f"checkpoint {a.hub_step} is complete on the Hub")
+                line()
+                return 0
+            if want not in steps:                 # still to be trained: is the session alive?
                 if age is not None and age > a.stale_min:
-                    print(f"STOPPED? step {a.step} is not on the Hub and the log has been quiet for {age:.0f} min")
+                    print(f"STOPPED? step {want} is not on the Hub and the log has been quiet for {age:.0f} min")
                     line()
                     return 3
         except Exception as e:                    # a network blip on the laptop is not a stopped session
