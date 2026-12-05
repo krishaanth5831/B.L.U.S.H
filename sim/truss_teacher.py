@@ -151,15 +151,16 @@ HOLD_END_S = 0.3                           # short: identical frames at home fro
 # that records "close while off", the habit the 20k policy fails with (notes 31-32). Not lined up within
 # V7_ALIGN_MAX_S: meta["align_timed_out"], and generate_truss.judge rejects the episode (never "close anyway").
 V7_STALK_WOBBLE = False
-V7_ALIGN = False         # the line-up alone (no wobble): eval_truss --teacher-lineup, the v7 DAgger teacher (K7 2026-11-29
-#                          "do dagger on the 20k v6 policy"), so its close after a takeover also waits for the stalk
+V7_ALIGN = False         # the line-up alone (no wobble): eval_truss --teacher-lineup, the v7 DAgger teacher (K7
+#                          2026-11-29 "do dagger on the 20k v6 policy"), so its close after a takeover also waits
+#                          for the stalk
 # What the recorder pushes the arm to (truss_teacher._v7_offset, drawn per scene from its seed). First dry run (24
 # seeds, 2026-11-29 21:55): AR noise alone moved the stalk in the jaw only ~2-3 mm, mostly along the stalk, and
 # reached 8 mm short in 1 of 13 episodes, never "short and still", the 20k policy's failure. So: a HELD offset (the
 # executed command only; the label stays the cut pose), plus half-strength AR noise on top (NOISE_SCALE).
 V7_SHORT_SHARE = 0.6     # share of episodes short along the fingers, else aside. 0.5 in the trial part (p00): short
-#                          ones were kept less often (8 of 12 planned vs 17 of 20: shoulder stalls holding the arm back),
-#                          so 0.6 for the full run, aiming at about half of each in the kept episodes
+#                          ones were kept less often (8 of 12 planned vs 17 of 20: shoulder stalls holding the arm
+#                          back), so 0.6 for the full run, aiming at about half of each in the kept episodes
 V7_SHORT_MM = (4.0, 12.0)    # jaw held back along the fingers: 20k's lost cuts stop a median 8.2 mm short (notes 31)
 V7_ASIDE_X_MM = (2.0, 5.0)   # ... or aside, closing direction: 20k's never-cut closes |x| 3.5-5.8 mm (notes 32)
 V7_ASIDE_Y_MM = (4.0, 10.0)  # ... and along the stalk: their y 3.8-5.1 mm (notes 32); free (the stalk is long)

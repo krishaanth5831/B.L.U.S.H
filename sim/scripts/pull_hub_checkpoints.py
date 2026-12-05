@@ -24,6 +24,8 @@ def main():
     ap.add_argument("hub_repo", help="the Hub model repo the run pushes to, e.g. krish5831/blush_sim_act_v5b64")
     ap.add_argument("run", help="local run name: outputs/train/<run>/checkpoints/<step>/pretrained_model")
     ap.add_argument("--until", type=int, default=100000, help="stop after this step is pulled")
+    ap.add_argument("--every", type=int, default=1, help="pull only the steps that are a multiple of this (the v8 T4 "
+                    "run of 2026-12-04 saves every 2,500 steps so a stopped session loses little; tested: every 5,000)")
     a = ap.parse_args()
     ck = REPO / "outputs" / "train" / a.run / "checkpoints"
     ck.mkdir(parents=True, exist_ok=True)
@@ -35,7 +37,8 @@ def main():
             print(f"{time.strftime('%H:%M')} waiting for {a.hub_repo}: {type(e).__name__}", flush=True)
             files = []
         steps = sorted({f.split("/")[1] for f in files
-                        if f.startswith("checkpoints/") and f.split("/")[1].isdigit() and "/pretrained_model/" in f})
+                        if f.startswith("checkpoints/") and f.split("/")[1].isdigit() and "/pretrained_model/" in f
+                        and int(f.split("/")[1]) % a.every == 0})
         for s in steps:
             dst = ck / s / "pretrained_model"
             if (dst / "model.safetensors").exists():
