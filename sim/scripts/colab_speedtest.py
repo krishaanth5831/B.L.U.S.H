@@ -5,6 +5,7 @@ was still uploading, and K7 should know early how long 50k steps take).
 
 In a Colab cell, after the notebook's cells 1-3 (lerobot installed, HF_TOKEN in the environment):
     !wget -q -O /content/st.py https://raw.githubusercontent.com/krishaanth5831/B.L.U.S.H/dev/sim/scripts/colab_speedtest.py && python /content/st.py 100 fp16
+On Kaggle (2026-12-05) the same after cells 1-3, with /kaggle/temp/blush/st.py; the work folder is found below.
 Arguments: steps (default 100), precision no | fp16 | bf16 (default fp16), workers (default the core count, at
 least 2). Pushes nothing to the Hub. The flags are sim/colab_train_act_v8.ipynb's COMMON without the left-out
 episodes (this part has none of them to leave out).
@@ -23,10 +24,13 @@ DS = "krish5831/blush_sim_teacher_v8s5_straight_p00"   # 28 rescues at 320x240, 
 steps = int(sys.argv[1]) if len(sys.argv) > 1 else 100
 prec = sys.argv[2] if len(sys.argv) > 2 else "fp16"
 workers = int(sys.argv[3]) if len(sys.argv) > 3 else max(2, min(12, os.cpu_count()))
-home = os.environ.setdefault("HF_LEROBOT_HOME", "/content/lerobot_home")
+# the notebook's work folder (its cell 1): /content on Colab, /kaggle/temp/blush on Kaggle
+WORK = "/kaggle/temp/blush" if os.path.isdir("/kaggle/working") else "/content"
+os.makedirs(WORK, exist_ok=True)
+home = os.environ.setdefault("HF_LEROBOT_HOME", f"{WORK}/lerobot_home")
 snapshot_download(DS, repo_type="dataset", local_dir=f"{home}/{DS}")
 os.environ["LEROBOT_VIDEO_DECODER_CACHE_SIZE"] = "226"  # as the run (train_laptop.sh: every video file stays open)
-out = f"/content/speedtest_{prec}_{workers}"
+out = f"{WORK}/speedtest_{prec}_{workers}"
 shutil.rmtree(out, ignore_errors=True)
 cmd = ["lerobot-train", f"--dataset.repo_id={DS}", "--dataset.image_transforms.enable=true",
        "--dataset.video_backend=torchcodec", "--policy.type=act", "--policy.device=cuda", "--policy.dropout=0.0",
