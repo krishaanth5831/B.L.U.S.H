@@ -100,6 +100,14 @@ MAP = [
      "(14004 frames read back on the laptop, 0 differ). The v8 trainings leave out 234 episodes "
      "(--dataset.exclude_episodes: v7's 211 back-off rescues and 23 of the new ones that are not plain slide-ins, "
      "sim/v8_exclude_episodes.json) and so see 2100 episodes, 986609 frames"),
+    # ⚠️ A PASS-THROUGH again (K7 2026-12-06: "now try training the v7 to 50k steps ... do it on kaggle"): unpacked on
+    # Colab from its Drive backup (sim/colab_drive_to_hub_v7s5.ipynb) and uploaded with this script; off the Hub again
+    # after the run, once it is safe on Drive (it is: the backup it came from), K7 asked first.
+    ("blush_sim_teacher_v7_s5", "blush_sim_teacher_v7_s5",
+     "B.L.U.S.H: dataset v7 at 320x240, 1998 episodes, 957095 frames, three cameras (high, low, claw), 30 fps: the "
+     "set act_teacher_v7s5b64 trained on (its 20k checkpoint: 122 of 200 held-out scenes, the best so far). Gate "
+     "file meta/picture_gate.jsonl. Restored 2026-12-06 from its Drive backup (15 tar pieces of 2026-12-01, the "
+     "stream's sha256 checked) for a 50k-update run on Kaggle (act_teacher_v7s5b64_t4)"),
 ]
 
 # ⚠️ upload_large_folder's default is cpu_count - 2 workers (14 here): dataset v6's upload (51 GB, xet) grew to its
