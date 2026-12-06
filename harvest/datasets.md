@@ -35,10 +35,23 @@
 >
 > | Repo | What |
 > |---|---|
-> | dataset `krish5831/blush_sim_teacher_v8_s5` | the merged v8 training set at 320x240: 2,334 episodes, 1,085,902 frames, 228 files, 35.1 GB. Uploaded from the laptop 09:13-11:26, checked file by file (`hub_datasets.py upload`: "ALL VERIFIED"). ⚠️ Until the copy to Drive, the laptop and the Hub hold its only two copies |
+> | dataset `krish5831/blush_sim_teacher_v8_s5` | the merged v8 training set at 320x240: 2,334 episodes, 1,085,902 frames, 228 files, 35.1 GB. Uploaded from the laptop 09:13-11:26, checked file by file (`hub_datasets.py upload`: "ALL VERIFIED"). ⚠️ Until the copy to Drive, the laptop and the Hub hold its only two copies (copied and checked 2026-12-06, below) |
 > | dataset `krish5831/blush_sim_teacher_v8s5_straight_p00` | one small part (28 rescues, 0.3 GB), only for the T4 speed check (`sim/scripts/colab_speedtest.py`) |
-> | model `krish5831/blush_sim_act_v8s5b64_t4` | the run's checkpoints, one every 2,500 updates |
-> | model `krish5831/blush_sim_act_v8s5b64_t4_aux` | the smoke test's two checkpoints and the training log (pushed every 5 min while it changes) |
+> | model `krish5831/blush_sim_act_v8s5b64_t4` | the run's checkpoints (one every 2,500 updates at first, every 1,000 from 3,000 on, each with its training state) |
+> | model `krish5831/blush_sim_act_v8s5b64_t4_aux` | the smoke test's two checkpoints and the training logs (pushed every 5 min while they change) |
+>
+> **2026-12-06: run over, the Hub is empty again.** The run reached 50,000 updates (Colab to 4,000, then Kaggle's free
+> GPU). `sim/colab_v8t4_hub_to_drive.ipynb` copied the four repos to Drive and checked every file read back from
+> Drive against the Hub's record: **ALL 4 REPOS PASS** (230 + 12 + 548 + 35 files, 67.5 GB; report
+> `Checksums/REPORT_v8t4_2026-12-06.json`). Then, on K7's "Yes, delete all 4", the four repos were deleted from the Hub
+> (15:20); the account holds no repo. Where the copies are now (under `MyDrive/01 Robotics data (Vinea)/`):
+>
+> | Was on the Hub | Drive folder (each with `<name>.record.json` beside it) |
+> |---|---|
+> | dataset `blush_sim_teacher_v8_s5` | `Datasets/blush_sim_teacher_v8_s5` (and still on the laptop, 33 GB) |
+> | dataset `blush_sim_teacher_v8s5_straight_p00` | `Datasets/blush_sim_teacher_v8s5_straight_p00` (and on the laptop) |
+> | model `blush_sim_act_v8s5b64_t4` | `Policies/blush_act_teacher_v8s5b64_t4/blush_sim_act_v8s5b64_t4` (the laptop keeps the weights of every 5k checkpoint in `outputs/train/act_teacher_v8s5b64_t4/`) |
+> | model `blush_sim_act_v8s5b64_t4_aux` | `Policies/blush_act_teacher_v8s5b64_t4/blush_sim_act_v8s5b64_t4_aux` |
 >
 > **Laptop clean-up the same day** (K7: "free up space on my laptop for things which are already backed up to
 > drive"; each group confirmed by K7 before deleting; 66 GB freed). Deleted from the laptop:
