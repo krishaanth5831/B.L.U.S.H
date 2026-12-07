@@ -50,14 +50,15 @@ The width of the peak, measured 2026-12-07 with `outputs/notes/2026-12-06_v7_kag
 | Kaggle v7 checkpoint | heldout_v5 | heldout_v7 | 200 scenes | Against 35k: only 35k / only this one (p) |
 |---|---|---|---|---|
 | 30k | 38 | 44 | 82 | 66 / 20 (p < 0.001) |
+| **34k** | 37 | 32 | **69** | 80 / 21 (p < 0.001); on the 175 scenes not used to pick 35k: 70 / 19 |
 | 35k | 69 | 59 | 128 | — |
 | **36k** | 47 | 39 | **86** | 66 / 24 (p < 0.001); on the 175 scenes not used to pick 35k: 58 / 22 |
 | 40k | 36 | 40 | 76 | 74 / 22 (p < 0.001) |
 | 50k | 29 | 38 | 67 | 85 / 24 (p < 0.001) |
 
-**Just 1,000 updates after 35k, the policy is back down to 86.** So the good region is at most a couple of thousand updates wide, and probably narrower. That points to the "lucky draw" reading below rather than a good stretch of training.
+**1,000 updates either side of 35k, the policy scores 69 (34k) and 86 (36k).** So 35k is a single-checkpoint outlier, not a good stretch of training. That points to the "lucky draw" reading below: the weights wander from checkpoint to checkpoint, and 35k happened to land well at the close.
 
-> PENDING: 33k, 34k and 37k on 200 scenes (run_200_spike.sh, 2026-12-07; 34k running) — rows to be added.
+> PENDING: 33k and 37k on 200 scenes (run_200_spike.sh, 2026-12-07; 37k running) — rows to be added.
 
 The width of that peak decides how much a schedule can buy. If 33k-37k all score near 128, the region around 2.3 epochs is genuinely good, and a recipe that settles the weights there should hold it. If the neighbours score near 80, 35k was a lucky draw from a noisy process. Then the useful lever is removing the noise, and no stopping point would be safe (inference).
 
