@@ -45,7 +45,19 @@ Some popular levers are unlikely to help here. Domain randomisation (random ligh
 
 The Kaggle v7 run trained the v7 data to 50k updates at a constant learning rate. On the first 25 scenes, its checkpoints every 5k scored 6, 12, 13, 17, 12, 17, 20, 10, 12 and 9. On all 200 scenes, 30k scored 82, 35k scored 128, 40k scored 76 and 50k scored 67 (own measurement, `outputs/notes/2026-12-06_v7_kaggle/README.md`). **30k is as bad as 40k, so this is a narrow spike, not a climb followed by a fall.** Between 35k and 40k, 96 of 200 scenes changed outcome: 74 solved only by 35k and 22 only by 40k (p 9e-8). That is 4-8 times the flip rate of simply re-running one checkpoint. The 35k pick also carries selection luck. It was chosen on 25 of the 200 scenes. On the other 175 it scored 107 against v7 laptop 20k's 100 (p 0.41), which is not detectably better. The fp32 v6b64 run shows a steadier slide instead: 57, 40 and 30 of 100 at 20k, 25k and 30k (20k against 30k: p 0.001). Throughout, the training loss falls smoothly, for example 0.068 to 0.052 from 30k to 50k on Kaggle v7. No validation loss was ever logged: every config has `eval_split 0.0`, so no held-out episodes were scored during training (own measurement, configs and logs).
 
-> PENDING: 33k/34k/36k/37k on 200 scenes (run_200_spike.sh, 2026-12-07) — table to be added by the coordinator.
+The width of the peak, measured 2026-12-07 with `outputs/notes/2026-12-06_v7_kaggle/run_200_spike.sh` (same settings and scenes as the other 200-scene tests; scene-by-scene pairs from `outputs/notes/2026-12-04_v8_colab/compare_v7_200.py`; own measurement):
+
+| Kaggle v7 checkpoint | heldout_v5 | heldout_v7 | 200 scenes | Against 35k: only 35k / only this one (p) |
+|---|---|---|---|---|
+| 30k | 38 | 44 | 82 | 66 / 20 (p < 0.001) |
+| 35k | 69 | 59 | 128 | — |
+| **36k** | 47 | 39 | **86** | 66 / 24 (p < 0.001); on the 175 scenes not used to pick 35k: 58 / 22 |
+| 40k | 36 | 40 | 76 | 74 / 22 (p < 0.001) |
+| 50k | 29 | 38 | 67 | 85 / 24 (p < 0.001) |
+
+**Just 1,000 updates after 35k, the policy is back down to 86.** So the good region is at most a couple of thousand updates wide, and probably narrower. That points to the "lucky draw" reading below rather than a good stretch of training.
+
+> PENDING: 33k, 34k and 37k on 200 scenes (run_200_spike.sh, 2026-12-07; 34k running) — rows to be added.
 
 The width of that peak decides how much a schedule can buy. If 33k-37k all score near 128, the region around 2.3 epochs is genuinely good, and a recipe that settles the weights there should hold it. If the neighbours score near 80, 35k was a lucky draw from a noisy process. Then the useful lever is removing the noise, and no stopping point would be safe (inference).
 
