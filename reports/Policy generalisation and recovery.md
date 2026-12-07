@@ -50,6 +50,7 @@ The width of the peak, measured 2026-12-07 with `outputs/notes/2026-12-06_v7_kag
 | Kaggle v7 checkpoint | heldout_v5 | heldout_v7 | 200 scenes | Against 35k: only 35k / only this one (p) |
 |---|---|---|---|---|
 | 30k | 38 | 44 | 82 | 66 / 20 (p < 0.001) |
+| **33k** | 53 | 65 | **118** | 41 / 31 (p 0.29, no detectable difference); on the 175 scenes: 37 / 28 (p 0.32). Against v7 laptop 20k: 32 / 28 (p 0.70) |
 | **34k** | 37 | 32 | **69** | 80 / 21 (p < 0.001); on the 175 scenes not used to pick 35k: 70 / 19 |
 | 35k | 69 | 59 | 128 | — |
 | **36k** | 47 | 39 | **86** | 66 / 24 (p < 0.001); on the 175 scenes not used to pick 35k: 58 / 22 |
@@ -57,9 +58,8 @@ The width of the peak, measured 2026-12-07 with `outputs/notes/2026-12-06_v7_kag
 | 40k | 36 | 40 | 76 | 74 / 22 (p < 0.001) |
 | 50k | 29 | 38 | 67 | 85 / 24 (p < 0.001) |
 
-**From one checkpoint to the next, 1,000 updates apart, the score jumps by 30-60 scenes: 69 (34k), 128 (35k), 86 (36k), 115 (37k).** That is neither a peak nor a slide. The policy's behaviour at the close wanders as training goes on, and some checkpoints happen to land well (35k, 37k) while their neighbours do not. The four checkpoints average about 100 of 200. That points to the "lucky draw" reading below: the useful lever is making the weights settle, not finding the right stopping point.
+**From one checkpoint to the next, 1,000 updates apart, the score jumps by 30-60 scenes: 118 (33k), 69 (34k), 128 (35k), 86 (36k), 115 (37k).** That is neither a peak nor a slide. The policy's behaviour at the close wanders as training goes on, and some checkpoints happen to land well (35k, 37k) while their neighbours do not. The five checkpoints average about 103 of 200, below v7 laptop 20k's 122. Odd thousands (33k, 35k, 37k) scored well and even thousands (34k, 36k) badly. With five points that may be chance; testing 31k, 32k, 38k and 39k would show whether it repeats (observation, untested). That points to the "lucky draw" reading below: the useful lever is making the weights settle, not finding the right stopping point.
 
-> PENDING: 33k on 200 scenes (run_200_spike.sh, 2026-12-07; running) — row to be added.
 
 The width of that peak decides how much a schedule can buy. If 33k-37k all score near 128, the region around 2.3 epochs is genuinely good, and a recipe that settles the weights there should hold it. If the neighbours score near 80, 35k was a lucky draw from a noisy process. Then the useful lever is removing the noise, and no stopping point would be safe (inference).
 
@@ -149,7 +149,7 @@ Two notes on that table. Ranks 0-3 cost almost no Kaggle time and decide the ord
 |---|---|---|---|
 | Is v7 memorising, or failing a skill? | Decides between the input/data fixes and the schedule | Training scenes vs held-out at 35k/50k (rank 1) | About 2 h laptop |
 | Does v7+ use the cue numbers at all? | Decides whether to fix or drop them | `--cue-shift` numbers vs box (rank 1) | About 1 h |
-| How wide is the 35k peak? | A wide peak is worth freezing; a narrow one is luck | The pending 33k-37k tests | Running |
+| ~~How wide is the 35k peak?~~ Answered 2026-12-07: there is no peak. Neighbours 1k apart swing between 69 and 128 | — | Optional: 31k, 32k, 38k, 39k, to see whether the odd/even pattern repeats | About 4 h laptop |
 | Noise or drift after 35k? | Schedule first, or data and loss first | Offline close-window loss (rank 0) plus the cool-down from 50k (rank 3) | Minutes, plus 1.5 h T4 |
 | How far apart do two runs of one recipe land? | Sets the bar for every comparison | Seed repeat (rank 2) | About 7 h laptop |
 | Does the policy close on a clock? | Points to teacher timing, not perception | Start-delay test (rank 1) | About 1.5 h |
