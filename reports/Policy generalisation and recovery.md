@@ -53,12 +53,13 @@ The width of the peak, measured 2026-12-07 with `outputs/notes/2026-12-06_v7_kag
 | **34k** | 37 | 32 | **69** | 80 / 21 (p < 0.001); on the 175 scenes not used to pick 35k: 70 / 19 |
 | 35k | 69 | 59 | 128 | — |
 | **36k** | 47 | 39 | **86** | 66 / 24 (p < 0.001); on the 175 scenes not used to pick 35k: 58 / 22 |
+| **37k** | 59 | 56 | **115** | 44 / 31 (p 0.17, no detectable difference); on the 175 scenes: 42 / 29 (p 0.15). Against v7 laptop 20k: 38 / 31 (p 0.47) |
 | 40k | 36 | 40 | 76 | 74 / 22 (p < 0.001) |
 | 50k | 29 | 38 | 67 | 85 / 24 (p < 0.001) |
 
-**1,000 updates either side of 35k, the policy scores 69 (34k) and 86 (36k).** So 35k is a single-checkpoint outlier, not a good stretch of training. That points to the "lucky draw" reading below: the weights wander from checkpoint to checkpoint, and 35k happened to land well at the close.
+**From one checkpoint to the next, 1,000 updates apart, the score jumps by 30-60 scenes: 69 (34k), 128 (35k), 86 (36k), 115 (37k).** That is neither a peak nor a slide. The policy's behaviour at the close wanders as training goes on, and some checkpoints happen to land well (35k, 37k) while their neighbours do not. The four checkpoints average about 100 of 200. That points to the "lucky draw" reading below: the useful lever is making the weights settle, not finding the right stopping point.
 
-> PENDING: 33k and 37k on 200 scenes (run_200_spike.sh, 2026-12-07; 37k running) — rows to be added.
+> PENDING: 33k on 200 scenes (run_200_spike.sh, 2026-12-07; running) — row to be added.
 
 The width of that peak decides how much a schedule can buy. If 33k-37k all score near 128, the region around 2.3 epochs is genuinely good, and a recipe that settles the weights there should hold it. If the neighbours score near 80, 35k was a lucky draw from a noisy process. Then the useful lever is removing the noise, and no stopping point would be safe (inference).
 
