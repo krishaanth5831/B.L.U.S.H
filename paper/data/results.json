@@ -1,0 +1,105 @@
+{
+  "_about": "Every number the paper's charts use, each with the file it was copied from. Paths are relative to the B.L.U.S.H repo root.",
+
+  "onelayout_control": {
+    "source": "vault note '(C) BLUSH + SHEAR Policy Post-Mortem and Path to 50% (Nov 2026)', section 6.9 (step 1: one layout, seed 9100009, 50 noisy teacher episodes, ACT, 19 noisy rollouts per checkpoint, whole-chunk execution, 2026-11-11)",
+    "rollouts": 19,
+    "steps_k": [15, 20, 30, 40, 50],
+    "success": [8, 14, 12, 18, 1]
+  },
+  "teacher_by_version": {
+    "source": "vault post-mortem I sections 6.8 and 6.11; outputs/notes/2026-11-18_teacher_v5/PLAN.md; research_notes/Truss grip and carry research/own_sim_measurements.md sections 10, 14, 18; outputs/notes/2026-12-01_all_evals/RESULTS.md. NOT the same scene sets: read each row with its set.",
+    "rows": [
+      {"version": "v3", "solved": 73, "of": 200, "set": "200 random scenes, old crate"},
+      {"version": "v3", "solved": 63, "of": 154, "set": "154 held-out scenes, old crate"},
+      {"version": "v4", "solved": 80, "of": 154, "set": "same 154, crate 23x28"},
+      {"version": "v5", "solved": 163, "of": 200, "set": "200 untouched gate seeds"},
+      {"version": "v6 jaw, old teacher, today's base", "solved": 122, "of": 180, "set": "180 tuning scenes"},
+      {"version": "old jaw, old teacher, today's base", "solved": 141, "of": 180, "set": "180 tuning scenes"},
+      {"version": "old jaw, old setup (kept)", "solved": 298, "of": 360, "set": "180 tuning + 180 fresh scenes"}
+    ]
+  },
+
+  "best_policies_100": {
+    "source": "outputs/notes/2026-12-01_all_evals/RESULTS.md, table 'Best checkpoint of each policy, all 100 test scenes' (policy only, world crate23, rig base layout, heldout_v5, start guard + clip, 100 actions per plan, run 2026-12-01)",
+    "scenes": 100,
+    "rows": [
+      {"key": "v3",    "label": "v3 · ACT, 610 teacher episodes",           "ckpt": "45k",            "success": 28, "old_rule": 27, "cut": 57, "never_cut": 43, "closest_mm": 13.6},
+      {"key": "v5",    "label": "v5 · ACT, 800 episodes, batch 8",           "ckpt": "70k",            "success": 18, "old_rule": 13, "cut": 41, "never_cut": 59, "closest_mm": 13.3},
+      {"key": "v5mj4", "label": "v5 · same, MuJoCo 4.0.1",                   "ckpt": "100k",           "success": 21, "old_rule": 14, "cut": 48, "never_cut": 52, "closest_mm": 12.4},
+      {"key": "v5b64", "label": "v5 · batch 64, lr 3e-5 (Colab)",            "ckpt": "45k",            "success": 47, "old_rule": 41, "cut": 73, "never_cut": 27, "closest_mm": 7.2},
+      {"key": "blend", "label": "v6 · blend of 15k+20k+25k",                 "ckpt": "blend",          "success": 53, "old_rule": 48, "cut": 80, "never_cut": 20, "closest_mm": 5.6},
+      {"key": "v6b64", "label": "v6 · 3 cameras, 1,398 episodes",            "ckpt": "20k",            "success": 57, "old_rule": 53, "cut": 74, "never_cut": 26, "closest_mm": 7.2},
+      {"key": "v7",    "label": "v7 · +600 wobble/DAgger, 320×240",          "ckpt": "20k",            "success": 62, "old_rule": 51, "cut": 83, "never_cut": 17, "closest_mm": 9.1}
+    ],
+    "not_shown": "onelayout_v1 (40k): 0/100. It was trained on one single layout as a pipeline check, so it is not a candidate harvesting policy."
+  },
+
+  "fresh_list_v7": {
+    "source": "reports/Where v7 fails and the v8 plan.md, section '100 new scenes'",
+    "v7_20k": 60, "v6b64_20k": 59, "both_lists_v7": 122, "both_lists_v6b64": 116, "p_sign": 0.58
+  },
+
+  "checkpoints_25": {
+    "source": "outputs/notes/2026-12-01_all_evals/RESULTS.md, table 'Every checkpoint, first 25 test scenes' (same conditions as above; v7 steps are optimizer updates)",
+    "scenes": 25,
+    "series": {
+      "v3":    {"steps_k": [5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100], "success": [0,4,1,4,1,7,4,6,9,5,4,1,4,4,4,4,6,5,5,3]},
+      "v5":    {"steps_k": [5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100], "success": [1,2,2,4,2,4,4,3,6,3,3,4,6,7,4,6,4,5,6,4]},
+      "v5b64": {"steps_k": [5,10,15,20,25,30,35,40,45,50,55,60,65,70], "success": [3,9,5,8,7,13,10,11,18,7,12,11,11,8]},
+      "v6b64": {"steps_k": [5,10,15,20,25,30], "success": [7,7,9,16,9,4]},
+      "v7":    {"steps_k": [5,10,15,20], "success": [13,15,8,23]}
+    }
+  },
+
+  "checkpoints_100": {
+    "source": "outputs/notes/2026-12-01_all_evals/RESULTS.md, note under the first table",
+    "v6b64": {"steps_k": [5,10,15,20,25,30], "success": [25,36,48,57,40,30]},
+    "v7":    {"steps_k": [10,15,20], "success": [52,22,62]}
+  },
+
+  "failure_buckets": {
+    "source": "reports/Where v7 fails and the v8 plan.md, table 'Where the failures are' (heldout_v5, 100 scenes)",
+    "buckets": ["Success", "Never cut: closed beside the stalk", "Cut, then lost at once", "Held, then lost before the crate", "In crate, fruit off or other truss cut"],
+    "rows": {
+      "v6b64 20k":       [57, 26, 5, 2, 10],
+      "v7 20k":          [62, 17, 12, 4, 5],
+      "v7 20k (rerun)":  [60, 20, 11, 3, 6]
+    }
+  },
+
+  "last_look": {
+    "source": "reports/Where v7 fails and the v8 plan.md, section 'The close is decided too early' (traced rerun, v7 20k, heldout_v5)",
+    "rows": [
+      {"band": "under 20 mm", "scenes": 30, "success_pct": 73},
+      {"band": "20–30 mm",    "scenes": 33, "success_pct": 67},
+      {"band": "30–45 mm",    "scenes": 20, "success_pct": 55},
+      {"band": "over 45 mm",  "scenes": 17, "success_pct": 29}
+    ]
+  },
+
+  "step0": {
+    "source": "reports/Where v7 fails and the v8 plan.md, item 0 table (v7 20k, heldout_v5, 100 scenes each)",
+    "baseline": 62,
+    "rows": [
+      {"setting": "100 actions per plan (standard)", "success": 62},
+      {"setting": "75 per plan", "success": 61, "p": 1.00},
+      {"setting": "50 per plan", "success": 61, "p": 1.00},
+      {"setting": "25 per plan", "success": 50},
+      {"setting": "ACT temporal ensembling 0.01", "success": 63},
+      {"setting": "refiner, close kept", "success": 63, "p": 1.00},
+      {"setting": "refiner, close never later", "success": 64, "p": 0.86},
+      {"setting": "blend 15k + 20k", "success": 49, "p": 0.02},
+      {"setting": "blend 10k + 15k + 20k", "success": 57, "p": 0.40},
+      {"setting": "90 per plan, no delay", "success": 58, "p": 0.48},
+      {"setting": "90 per plan, 100 ms delay", "success": 58},
+      {"setting": "90 per plan, 333 ms delay", "success": 57}
+    ]
+  },
+
+  "halves": {
+    "source": "reports/Where v7 fails and the v8 plan.md, section 'The half of the row next to the crate' (heldout_v5)",
+    "near": {"scenes": 51, "success": 41, "closes_off_1cm": 2, "cam_dist_m": 0.29, "cross_deg": 77},
+    "far":  {"scenes": 49, "success": 21, "closes_off_1cm": 14, "cam_dist_m": 0.44, "cross_deg": 49}
+  }
+}

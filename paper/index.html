@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B.L.U.S.H v1 to v8: teaching a low-cost arm to harvest tomato trusses in simulation</title>
+<meta name="author" content="Krishaanth Ramaraj">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">Contents</div>
+  <ol id="toc"></ol>
+</nav>
+
+<main>
+
+<header class="title">
+  <p class="kicker">Vinea · B.L.U.S.H harvest module <span class="badge">Working draft</span></p>
+  <h1>B.L.U.S.H v1 to v8: teaching a low-cost arm to harvest tomato trusses in simulation</h1>
+  <p class="subtitle">How a policy that harvested 2 of 20 new scenes became one that harvests about six in ten: what I tried, what I read, what broke, and what I would do differently.</p>
+  <div class="byline">
+    <strong>Krishaanth Ramaraj</strong><span class="sep">·</span>Vinea<span class="sep">·</span>December 2026
+  </div>
+</header>
+
+<!--SECTIONS-->
+<section class="abstract" id="abstract">
+  <h2>Abstract</h2>
+  <p>B.L.U.S.H is the harvesting module of Vinea, a robotics project for greenhouses. Its job is to cut a ripe cherry-tomato truss off the plant, keep hold of it, and put it in a crate. I am building it on a low-cost SO-101 arm (five hobby-servo joints plus a jaw). For now it runs only in a MuJoCo simulation, where a scripted "teacher" that knows the true scene records demonstrations and an ACT policy learns to copy them from camera pictures.</p>
+  <p>This paper follows the project through eight versions in five weeks, from 27 October to 2 December 2026. The first truss policies almost never finished a harvest on scenes they had not seen (2 of 20). On a fixed list of 100 held-out scenes, the best policy of each later version harvested 28 (v3), 18 (v5), 47 (v5 retrained with batch 64), 57 (v6) and 62 (v7) trusses. On a second list of 100 scenes never used for any decision, v7 scored 60. The teacher alone scores 96 on the first list.</p>
+  <p>Most of the gain did not come from the levers I pulled first: more episodes, a better teacher, or a bigger pretrained model. The largest single jump (18–21 to 47 of 100 on the same scenes) came from retraining the same v5 data on a rented GPU with a batch of 64 and a higher learning rate, so that by its best checkpoint the network had seen each frame about seven and a half times instead of one and a half to two. The next gains came from a rebuild that removed two hidden defects in how pictures were stored and how the network ran, added a third camera, and nearly doubled the data. What is left fails almost entirely in the last second before the jaw closes. I describe each version, the roughly 140 papers behind the decisions, the failures, and the practical limits of doing this on one laptop. Everything here is simulation; nothing has run on the real arm yet.</p>
+</section>
+
+<div class="glance" role="list">
+  <div role="listitem"><div class="v">62<small>/100</small></div><div class="k">v7 policy alone, held-out scenes (60 on a fresh list)</div></div>
+  <div role="listitem"><div class="v">28 → 62</div><div class="k">best policy, v3 to v7, same 100 scenes, same rules</div></div>
+  <div role="listitem"><div class="v">96<small>/100</small></div><div class="k">the scripted teacher on the same scenes: the ceiling</div></div>
+  <div role="listitem"><div class="v">8</div><div class="k">versions in 36 days, about 320 commits, one laptop and some rented GPU hours</div></div>
+</div>
+
+<section id="reading">
+<h2 id="how-to-read"><span class="num">0</span>How to read this</h2>
+<p>This is written like a research paper, but it is also a diary of decisions. Each version section has the same four parts: what I thought, what I tried, what happened, and what I took from it. Green boxes are my thinking at the time. Amber boxes are caveats: places where a number is weaker than it looks, or where I later found I was wrong.</p>
+<p>Three rules hold throughout. <b>Numbers come from the project's own logs</b>, and each figure names its source file. <b>Only one set of numbers is like-for-like</b>: the re-run of every version's best checkpoint on the same 100 scenes on 1 December (section 6). Older numbers were measured on other scene lists, with other success rules and older simulator versions, so they appear in a separate table and are never plotted on the same axis. <b>"Success" means the policy alone</b>, without the teacher stepping in, cut the right truss and got at least part of it into the crate. Until 29 November the rule was stricter (every fruit in the crate), and charts show both where they can.</p>
+</section>
+
+<section id="intro">
+<h2 id="introduction"><span class="num">1</span>Introduction</h2>
+<h3 id="why">Why harvest trusses with a learned policy</h3>
+<p>Cherry tomatoes in Dutch greenhouses grow on vines that hang from wires, in long rows. A truss is a branch of several fruit on a thin stalk, the peduncle, that joins the main stem. Human pickers cut that stalk and lay the truss in a crate. Harvesting robots exist in research and in companies, some of which also learn from demonstrations. Vinea's bet is on cheap arms that learn the task from demonstrations, so that a new crop or a new greenhouse is mostly a data problem rather than a new machine.</p>
+<p>The SO-101 is about the cheapest arm that can try. It has hobby servos with some backlash, a reach of roughly 40 cm, and a 3D-printed jaw. To learn, it needs demonstrations, and a demonstration of cutting a truss cannot be undone: the truss is off the plant. So I started in simulation, where a scripted teacher can record a thousand harvests overnight and every scene can be reset.</p>
+
+<h3 id="question">The question</h3>
+<p>The question this paper tracks is narrow: <b>how close can an end-to-end imitation-learned policy, on a low-cost arm and laptop-scale compute, get to its scripted teacher at cutting and carrying a truss?</b> End-to-end means camera pictures and joint angles in, joint targets out, with a detector only telling it which truss to go for. I chose ACT (Action Chunking with Transformers) <a class="cite" href="#r-act">[1]</a> for most of the journey because it was designed for exactly this class of arm and trains on a 6 GB laptop GPU.</p>
+
+<h3 id="contrib">What this paper contributes</h3>
+<ul>
+  <li>A full account of eight versions, including the ones that went backwards, with every result traceable to a log.</li>
+  <li>Two defects that are easy to miss in any LeRobot simulation project: the policy was trained on <b>video-decoded</b> pictures but tested on <b>raw</b> simulator pictures, and dropout left the running network's answers <b>stretched by about 3.5 %</b> (section 4, v5).</li>
+  <li>Evidence that, at this scale, <b>how much each frame is trained on</b> mattered more than how many episodes there were: 800 episodes did no better than 610 at batch 8, and the same 800 at batch 64 more than doubled success.</li>
+  <li>A failure analysis that locates nearly all remaining failures in the close of the jaw, decided about 1.35 s ahead from 2–4 cm away.</li>
+  <li>A reading list of what I actually read and what each paper changed.</li>
+</ul>
+</section>
+
+<section id="map">
+<h2 id="version-map"><span class="num">2</span>The versions at a glance</h2>
+<p>The project never had formal version numbers for everything. The datasets and policies were numbered (dataset v3, v5, v6, v7; <code>act_teacher_v5</code> and so on), but "v1" and "v2" are my own labels for the earlier phases. The boundaries below are my reading of the daily logs and the repository history.</p>
+
+<div class="tbl wide">
+  <div class="cap"><b>Table 1. Version map.</b> Dates are 2026. "Best policy" is the policy alone on scenes it was not trained on, measured at the time; the comparable re-run is in Table 4.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>Version</th><th>Dates</th><th>Main idea</th><th>Data</th><th>Best policy, at the time</th></tr></thead>
+    <tbody>
+      <tr><th>v0</th><td>10-09 → 10-20</td><td>Ripeness detector (YOLO), greenhouse CAD, TPU fin-ray fingers</td><td>Tomato photos</td><td><span class="pill">no policy</span></td></tr>
+      <tr><th>v1</th><td>10-27 → 11-03</td><td>Single fruit: scripted picker + ACT, target given as numbers</td><td>200 scripted episodes</td><td>8/15 new layouts</td></tr>
+      <tr><th>v2</th><td>11-03 → 11-08</td><td>Whole truss: cut-and-hold jaw, SmolVLA, first DAgger</td><td>200–300 episodes</td><td>2/20</td></tr>
+      <tr><th>v3</th><td>11-09 → 11-15</td><td>Post-mortem I, closed-loop deterministic teacher, gated ladder, back to ACT</td><td>610 episodes</td><td>7/20</td></tr>
+      <tr><th>v4</th><td>11-16 → 11-17</td><td>Hybrid (policy approaches, teacher finishes), learned finisher, bigger crate</td><td>+201 finisher eps</td><td>no new policy; hybrid 50/63</td></tr>
+      <tr><th>v5</th><td>11-18 → 11-23</td><td>Teacher v5 (82 %), 800 episodes; post-mortem II finds two defects; batch-64 retrain</td><td>800 episodes</td><td>19/100 → 44/100</td></tr>
+      <tr><th>v6</th><td>11-24 → 11-29</td><td>New jaw tried and shelved; three cameras; frame-independent pictures</td><td>1,398 episodes</td><td>57/100</td></tr>
+      <tr class="hi"><th>v7</th><td>11-29 → 12-01</td><td>+300 wobble and +300 DAgger episodes, 320×240 pictures</td><td>1,998 episodes</td><td>62/100 (60 fresh)</td></tr>
+      <tr><th>v8</th><td>12-02 →</td><td>Fix the close: retrain without back-off rescues, slide-in DAgger, cool-down</td><td>in progress</td><td><span class="pill mid">running</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="timeline">Timeline</h3>
+<p>The figure below is the same story on a time axis. It is worth seeing how uneven it was: v4 lasted two days, and the long stretches are the ones where a training run or a recording job was going overnight and I was reading.</p>
+
+<figure class="wide">
+  <div class="frame">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Timeline of B.L.U.S.H versions from 9 October to 2 December 2026" style="font-family: Inter, sans-serif">
+    <!-- axis: 9 Oct = x 40, 3 Dec = x 970; 55 days → 16.9 px/day -->
+    <line x1="40" y1="150" x2="970" y2="150" stroke="#cfc9bd" stroke-width="1.5"/>
+    <g font-size="11" fill="#8a857c" text-anchor="middle">
+      <text x="40" y="172">9 Oct</text><text x="243" y="172">21 Oct</text><text x="413" y="172">1 Nov</text><text x="582" y="172">11 Nov</text><text x="751" y="172">21 Nov</text><text x="919" y="172">1 Dec</text>
+    </g>
+    <g fill="#cfc9bd"><circle cx="40" cy="150" r="2.5"/><circle cx="243" cy="150" r="2.5"/><circle cx="413" cy="150" r="2.5"/><circle cx="582" cy="150" r="2.5"/><circle cx="751" cy="150" r="2.5"/><circle cx="919" cy="150" r="2.5"/></g>
+    <!-- version bands -->
+    <g font-size="12" font-weight="650">
+      <rect x="40"  y="118" width="186" height="22" rx="4" fill="#ece8df"/><text x="133" y="133" text-anchor="middle" fill="#45423d">v0 · detector, CAD</text>
+      <rect x="345" y="118" width="118" height="22" rx="4" fill="#e9b8aa"/><text x="404" y="133" text-anchor="middle" fill="#1d1c1a">v1</text>
+      <rect x="463" y="118" width="85"  height="22" rx="4" fill="#e9b8aa"/><text x="505" y="133" text-anchor="middle" fill="#1d1c1a">v2</text>
+      <rect x="548" y="118" width="118" height="22" rx="4" fill="#e9b8aa"/><text x="607" y="133" text-anchor="middle" fill="#1d1c1a">v3</text>
+      <rect x="666" y="118" width="34"  height="22" rx="4" fill="#e9b8aa"/><text x="683" y="133" text-anchor="middle" fill="#1d1c1a">v4</text>
+      <rect x="700" y="118" width="102" height="22" rx="4" fill="#e9b8aa"/><text x="751" y="133" text-anchor="middle" fill="#1d1c1a">v5</text>
+      <rect x="802" y="118" width="85"  height="22" rx="4" fill="#e9b8aa"/><text x="844" y="133" text-anchor="middle" fill="#1d1c1a">v6</text>
+      <rect x="887" y="118" width="49"  height="22" rx="4" fill="#b5391f"/><text x="911" y="133" text-anchor="middle" fill="#fff">v7</text>
+      <rect x="936" y="118" width="34"  height="22" rx="4" fill="#f3e2c4"/><text x="953" y="133" text-anchor="middle" fill="#a36a00">v8</text>
+    </g>
+    <!-- events above -->
+    <g font-size="10.5" fill="#45423d">
+      <line x1="413" y1="114" x2="413" y2="70" stroke="#cfc9bd"/><text x="413" y="62" text-anchor="middle">single fruit: 0/10 → 8/15</text><text x="413" y="49" text-anchor="middle" fill="#8a857c">target as numbers</text>
+      <line x1="497" y1="114" x2="497" y2="96" stroke="#cfc9bd"/><text x="497" y="90" text-anchor="middle">SmolVLA 2/20</text>
+      <line x1="565" y1="114" x2="565" y2="30" stroke="#cfc9bd"/><text x="565" y="22" text-anchor="middle">post-mortem I (~140 papers)</text>
+      <line x1="599" y1="114" x2="599" y2="70" stroke="#cfc9bd"/><text x="616" y="62" text-anchor="middle">one layout 18/19</text>
+      <line x1="734" y1="114" x2="734" y2="96" stroke="#cfc9bd"/><text x="734" y="90" text-anchor="middle">post-mortem II</text>
+      <line x1="785" y1="114" x2="785" y2="40" stroke="#cfc9bd"/><text x="785" y="32" text-anchor="middle">batch 64: 44/100</text>
+      <line x1="903" y1="114" x2="903" y2="70" stroke="#cfc9bd"/><text x="903" y="62" text-anchor="middle">62/100</text>
+    </g>
+    <!-- events below -->
+    <g font-size="10.5" fill="#45423d">
+      <line x1="58" y1="186" x2="58" y2="214" stroke="#cfc9bd"/><text x="58" y="228" text-anchor="start">ripeness YOLO, CAD</text>
+      <line x1="125" y1="186" x2="125" y2="244" stroke="#cfc9bd"/><text x="125" y="258" text-anchor="start">fin-ray fingers</text>
+      <line x1="447" y1="186" x2="447" y2="214" stroke="#cfc9bd"/><text x="447" y="228" text-anchor="middle">whole truss</text>
+      <line x1="582" y1="186" x2="582" y2="244" stroke="#cfc9bd"/><text x="582" y="258" text-anchor="middle">teacher v3 · 36 %</text>
+      <line x1="683" y1="186" x2="683" y2="214" stroke="#cfc9bd"/><text x="683" y="228" text-anchor="middle">hybrid · crate 23×28</text>
+      <line x1="717" y1="186" x2="717" y2="274" stroke="#cfc9bd"/><text x="717" y="288" text-anchor="middle">teacher v5 · 82 %</text>
+      <line x1="751" y1="186" x2="751" y2="244" stroke="#cfc9bd"/><text x="760" y="258" text-anchor="middle">MuJoCo 4.0.1</text>
+      <line x1="827" y1="186" x2="827" y2="214" stroke="#cfc9bd"/><text x="827" y="228" text-anchor="middle">jaw v6 shelved</text>
+      <line x1="869" y1="186" x2="869" y2="274" stroke="#cfc9bd"/><text x="862" y="288" text-anchor="middle">3 cameras · 1,398 eps</text>
+      <line x1="903" y1="186" x2="903" y2="244" stroke="#cfc9bd"/><text x="903" y="258" text-anchor="middle">success rule</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption><b>Figure 1. Timeline.</b> Bands are versions, by my reading of the logs. Labels above are policy results at the time; labels below are changes to the system. The two "post-mortems" are the two long pauses where I stopped training and went looking for causes.<span class="src">Source: vault daily logs 10-09 to 12-02, the B.L.U.S.H module index, and the repository history.</span></figcaption>
+</figure>
+</section>
+
+<section id="system">
+<h2 id="the-system"><span class="num">3</span>The system</h2>
+<p>Before the story, the parts. Most of them changed over the eight versions; this section describes them as they stand in v7 and notes the bigger changes.</p>
+
+<figure class="wide">
+  <div class="frame flush"><img src="figures/img_hero_truss.jpg" alt="Simulated yellow SO-101 jaw next to a truss of red, orange and green cherry tomatoes hanging from a vine" loading="lazy"></div>
+  <figcaption><b>Figure 2. The task, up close.</b> The simulated SO-101 jaw beside a truss. The arm must close its jaw on the thin stalk above the first fruit, cut it, hold it, and carry the truss to a crate without knocking fruit off it or off the neighbours.<span class="src">Source: outputs/v6/remake/rebuilt_start_base.png (MuJoCo render).</span></figcaption>
+</figure>
+
+<h3 id="sim">Simulation</h3>
+<p>The world is a MuJoCo scene of a short greenhouse row: plank frame, vines on wires, trusses of six to eight fruit with stalks 3–5 mm thick, and a shallow crate beside the arm. Every scene comes from a seed that decides which trusses are ripe, where they hang and how big they are. Fruit hang on links that break if pulled or hit, so a careless arm knocks them off. I used MuJoCo 3.8.1 until 21 November and 4.0.1 after that. The arm takes 30 commands per second, and a successful harvest lasts about 15 seconds.</p>
+<p>One scene list matters most: <code>heldout_v5</code>, 100 seeds the teacher can solve and no policy ever trained on. It is the ruler for everything after v5. Because I also used it to choose checkpoints, I made a second list, <code>heldout_v7</code>, with 100 fresh seeds, and ran it once at the end.</p>
+
+<h3 id="arm">Arm, jaw and the first gripper designs</h3>
+<p>The SO-101 has five joints (pan, lift, elbow, wrist flex, wrist roll) and a jaw on a sixth servo, all Feetech STS3215 hobby servos. For single cherry tomatoes I designed TPU fin-ray fingers that wrap a fruit instead of pinching it, bolted into PLA stubs of the stock jaw so the servo and calibration stay unchanged. When the task became the whole truss (3 November), the fingers became rigid and gained a blade pair and spring-loaded pads at the tips, so that a single close both cuts the stalk and holds it. In November I designed a second cut-and-hold jaw (v6) with snap-off blades and pads that clamp before the blades touch. The v6 part of section 4 tells why it was shelved.</p>
+
+<figure class="wide">
+  <div class="grid g2">
+    <div><img src="figures/img_cad_finray.png" alt="Side views of TPU fin-ray fingers on PLA stubs at several jaw angles, plus flat finger profiles" loading="lazy"><div class="sub"><b>a.</b> TPU fin-ray fingers on the stock jaw stubs, for single fruit (October).</div></div>
+    <div><img src="figures/img_cad_cut_hold.png" alt="Side views of the v6 cut-and-hold jaw at three angles, with blades and sprung pads, and a cross-section" loading="lazy"><div class="sub"><b>b.</b> The v6 cut-and-hold jaw: snap-off blades, TPU pads on springs, flared mouth (24 November).</div></div>
+  </div>
+  <figcaption><b>Figure 3. Two of the jaw designs.</b> Both keep the stock servo, horn and calibration. Neither has been printed and tested on the arm yet; the v6 jaw passed 9/9 cut-and-hold checks in simulation but lost to the older jaw once the teacher had to carry trusses with it.<span class="src">Source: hardware/end_effector/finray/preview.png, hardware/end_effector/cut_hold/preview.png (generated from the same scripts that make the STL files).</span></figcaption>
+</figure>
+
+<h3 id="rig">The physical test rig</h3>
+<p>In parallel I designed a small greenhouse to test the real arm in: first a laser-cut frame, then a knock-down plank rig, and later an aluminium-profile version. The simulated row is built to the same dimensions so the camera positions transfer.</p>
+<figure class="wide">
+  <div class="grid g3">
+    <div><img src="figures/img_cad_lasercut.png" alt="Three matplotlib views of an early laser-cut greenhouse frame with a pitched roof and rails" loading="lazy"><div class="sub"><b>a.</b> The first laser-cut frame.</div></div>
+    <div><img src="figures/img_cad_plank_rig.jpg" alt="Rendered plank greenhouse rig with two SO-101 arms on a cart, vines and tomatoes" loading="lazy"><div class="sub"><b>b.</b> Plank rig, version 4 (labelled render).</div></div>
+    <div><img src="figures/img_cad_alu_rig.jpg" alt="Rendered aluminium profile test rig with vines and an arm" loading="lazy"><div class="sub"><b>c.</b> Aluminium-profile test rig.</div></div>
+  </div>
+  <figcaption><b>Figure 4. The rig the real arm will be tested in, three designs.</b> Designed, not yet built; no policy has run in it.<span class="src">Source: early greenhouse CAD preview (a); hardware/greenhouse/pipe_rail_rig/renders/ (b, c).</span></figcaption>
+</figure>
+
+<h3 id="cameras">Cameras</h3>
+<p>Until v5 the policy saw two 640×480 pictures: a fixed "base" camera low beside the arm, looking along the row, and a "claw" camera on the wrist. The base camera saw near trusses at 1.1–1.7 pixels per millimetre and far ones at about 0.5, so a 4 mm stalk at the far end was two pixels wide. From v6 there are three: a high and a low camera on one post at the end of the row, and the claw camera. From v7 the pictures are stored at 320×240 to fit training on the laptop.</p>
+<figure class="wide">
+  <div class="frame"><img src="figures/img_v6_camera_post.png" alt="Diagram from above and from the side of where the new camera post stands relative to the arm, crate and plant row" loading="lazy"></div>
+  <figcaption><b>Figure 5. Where the v6 cameras stand.</b> One post at the end of the row holds a high camera (42 cm up) that looks down over the arm and a low camera (5 cm up) that looks up along the row, so every cut point is seen from two directions.<span class="src">Source: outputs/v6/cams/where_the_camera_post_stands.png.</span></figcaption>
+</figure>
+
+<h3 id="teacher">The teacher</h3>
+<p>The teacher is a scripted program that reads the true scene: where the ripe truss is, where its stalk is, where the neighbours are. From v3 on, it is written as a function from the arm's current state to its next joint target, so it can take over from any state and gives the same motion for the same scene. It approaches along a collision-checked path, slides the open jaw onto the stalk, closes, lifts the truss clear, carries it to the crate and lowers it before opening. The teacher records every demonstration, and in DAgger rounds it labels the states the policy drives into. Its own success rate is the ceiling for the policy. It rose from 36 % (v3) to 82 % (v5) on new scenes, and is 96 % on <code>heldout_v5</code>, which contains only scenes it can solve.</p>
+
+<h3 id="policy">The policy</h3>
+<p>ACT <a class="cite" href="#r-act">[1]</a> is a transformer that takes the current pictures and joint angles and predicts the next 100 joint targets at once (a "chunk", 3.3 s here). The arm plays the whole chunk, then the policy looks again. The policy is also told which truss to harvest, as six numbers: the detector's box and the cut point in the base camera's picture (the "cue"). The box and a cross are also drawn into the base image. Training uses LeRobot <a class="cite" href="#r-lerobot">[2]</a>: on the laptop's 6 GB GPU at batch 8, or on a rented A100 at batch 64.</p>
+
+<h3 id="eval">How a policy is scored</h3>
+<p>A test runs the policy alone on each of the 100 scenes, from the same start pose, for up to 45 s. A run is a <b>success</b> if the right truss was cut and at least part of it lies in the crate at the end (since 29 November; before, every fruit had to be in). I also log whether it cut at all, how close the jaw came to the cut point, which closing made the cut, and why a run failed. With 100 scenes, a score of 60 has a 95 % interval of about 50–69, and re-running the same checkpoint moves the score by up to about 5. Two policies should differ by 10 or more, or be compared scene by scene with a sign test, before I call one better.</p>
+</section>
+<section id="journey">
+<h2 id="the-journey"><span class="num">4</span>The journey, version by version</h2>
+<p>Each version below starts with a card: dates, data, and the headline result at the time. Results at the time were measured on different scene lists, so they show the direction of travel, not a comparable series; section 6 has the comparable one.</p>
+
+<!-- ============================== v0 + v1 ============================== -->
+<div class="vhead" id="v1">
+  <div class="tag">v1</div>
+  <h3>One fruit, and the lesson that the target must be given</h3>
+  <div class="meta"><b>27 Oct – 3 Nov</b> · single cherry tomatoes · scripted picker · ACT · 200 episodes · best: 8 of 15 new layouts</div>
+</div>
+<ul class="facts">
+  <li><b>Task</b>Pick one ripe fruit</li>
+  <li><b>Teacher</b>Scripted picker</li>
+  <li><b>Policy</b>ACT, 2 cameras</li>
+  <li><b>Result</b>0/10 → 8/15 new layouts</li>
+</ul>
+<p>Before any policy there were three weeks of groundwork (v0 in Table 1). A YOLO ripeness detector, pretrained on a public tomato dataset, labels each fruit ripe, turning or unripe; after I added photos of look-alikes (balls, peppers, citrus) it stopped boxing them as tomatoes (false positives 69 % → 2 %), and a fourth class shows them as "not tomato". There was also the first greenhouse CAD and the TPU fin-ray fingers. The 10 October roadmap planned real-arm teleoperation data, a pretrained VLA, and zero unripe picks in ten trials. Within ten days the plan moved into simulation: the real leader arm drove a simulated follower (19–20 October), and on 27 October a scripted expert replaced teleoperation as the source of episodes.</p>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>The roadmap's reasoning was that a drawn box is the best way to tell the policy which fruit to pick, and that pixel numbers would be ignored with about 100 demonstrations. So the target was a green box drawn into the camera picture, and the scripted expert recorded 200 picks for ACT to copy.</p></div>
+<p><b>What happened.</b> The first ACT policy (31 October), with the box drawn into the picture and nothing else, picked 6 of 10 training scenes and 0 of 10 new ones. Probing it showed why. With the box removed, the arm stayed about 30 cm from any fruit. With the box moved to another fruit, it followed the box only 3 times in 9. It had memorised 200 trajectories and used the box as a vague hint. Re-planning every 10 steps instead of playing whole chunks made it freeze at home.</p>
+<p>On 1 November I gave the target a second channel: the box as four numbers fed straight into the network (LeRobot's <code>observation.environment_state</code>), plus ACT's temporal ensembling. The same 200 episodes then gave 10 of 10 training scenes and 8 of 15 new layouts, with the jaw a median 7 mm from the fruit at its closest. That was the best run so far, and the moment the project became plausible.</p>
+<figure>
+  <div class="frame flush"><img src="figures/img_v1_birdseye_yolo.jpg" alt="Fisheye view down a simulated row with two vines; detector boxes label a turning fruit and a not-tomato look-alike above the yellow arm" loading="lazy"></div>
+  <figcaption><b>Figure 6. The single-fruit world (1 November).</b> Wide-angle view with the ripeness detector's boxes: "turning" fruit and a "not tomato" look-alike. The policy had to work out from this which fruit was meant.<span class="src">Source: outputs/analysis/20261101_123841/novel_1500000001.png.</span></figcaption>
+</figure>
+<div class="callout"><span class="label">What I took from it</span>
+<p>A small policy will not read a target out of a drawing. Give it the target as numbers it has to use, and test that it uses them by moving the target and checking that the arm follows. That probe came back in v6 with an uncomfortable answer.</p></div>
+
+<!-- ============================== v2 ============================== -->
+<div class="vhead" id="v2">
+  <div class="tag">v2</div>
+  <h3>The whole truss, a pretrained VLA, and a first DAgger that made things worse</h3>
+  <div class="meta"><b>3 – 8 Nov</b> · whole-truss harvest · cut-and-hold jaw (sim) · SmolVLA · 200–300 episodes · best: 2 of 20</div>
+</div>
+<ul class="facts">
+  <li><b>Task</b>Cut, hold, carry a truss</li>
+  <li><b>Teacher</b>RRT, random routes, 25 % deliberate misses</li>
+  <li><b>Policy</b>SmolVLA (LoRA, then full expert)</li>
+  <li><b>Result</b>2/20; DAgger 0/10</li>
+</ul>
+<p>On 3 November I switched the task from single fruit to whole trusses. The earliest Vinea notes had been written for truss cutting, and harvesting the truss in one cut is how truss tomatoes are picked. Soft fin-ray tips could not cut a stalk in simulation, so the fingers became rigid PLA with a blade pair and sprung pads at the tips: one close cuts the stalk and holds it (3–5 mm stalks cut in 0.45 s). The scripted expert gained an RRT planner (borrowed from the S.H.E.A.R module) and a cut-pose solver. In the same week the policy moved from ACT to SmolVLA <a class="cite" href="#r-smolvla">[3]</a>, a small pretrained vision-language-action model, using the laptop recipe from the sister module.</p>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>My notes don't record why I made this switch, but the plan had pointed that way from the start. The 10 October roadmap chose a pretrained VLA (π0.5 on a rented GPU) as the real policy, with ACT only "a cheap local check that the data is learnable". For the expert I deliberately added variety: random routes, random speeds, and a quarter of episodes that miss on purpose and recover. When the first results were weak, DAgger was the textbook next step: let the policy drive, and have the expert finish.</p></div>
+<p><b>What happened.</b> SmolVLA with LoRA (rank 32, 20k steps) learned to open and close its jaw near trusses and never cut one. Training the whole action expert for 60k steps gave 2 successes in 20 scenes, with 9 cuts and 4 trusses in the crate; it knocked fruit off in 12 scenes and pushed neighbouring trusses by metres in 7. Adding 100 DAgger episodes and retraining gave 0 of 10. Dataset v2, re-recorded with a new camera bracket, kept 200 of 534 attempts and never got a policy.</p>
+<figure>
+  <div class="frame flush"><img src="figures/img_v2_rig_base.jpg" alt="Two renders of the simulated rig: a short dark camera post behind the vines left of the arm, and the yellow arm reaching a truss" loading="lazy" style="max-height:34rem;object-fit:contain;background:#fff"></div>
+  <figcaption><b>Figure 7. The v2 "base" camera rig (6 November).</b> A short post left of the arm. It replaced a birdseye camera behind the row because, at the moment of the cut, the arm hid blades and stalk from the birdseye in 11 of 11 probe scenes; this spot saw both in 8 of 11. This low view stayed the main camera until v6.<span class="src">Source: outputs/videos/rig_base_overview.png.</span></figcaption>
+</figure>
+<p>On 8 November I stopped and asked why. That became <b>post-mortem I</b>: nine research reports by research agents, which read about 140 papers in full text, then a second pass that fact-checked them. It ranked seven causes:</p>
+<div class="tbl">
+  <div class="cap"><b>Table 2. Post-mortem I: why the v2 policies failed, ranked.</b> Strength is how well my own evidence plus the literature supported each cause.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>#</th><th>Cause</th><th>Strength</th><th>Key evidence</th></tr></thead>
+    <tbody>
+      <tr><th>R1</th><td>The policy had to guess the target: SmolVLA in LeRobot has no input for the target numbers at all</td><td><span class="pill ok">strong</span></td><td>my v1 0/10 vs 8/15; KAT 10 % vs 59 % with keypoints <a class="cite" href="#r-kat">[4]</a>; HarvestPoint-ACT 0 % vs 88 % <a class="cite" href="#r-harvestpoint">[5]</a></td></tr>
+      <tr><th>R2</th><td>Coin flips in the expert: random routes, speeds and deliberate misses</td><td><span class="pill ok">strong</span></td><td>Motion Policy Networks: consistent expert 95 % vs 80 % with half the data <a class="cite" href="#r-mpinets">[6]</a></td></tr>
+      <tr><th>R3</th><td>200 scenes were memorised</td><td><span class="pill ok">strong</span></td><td>6–10 of 10 on training scenes, 0 of 10 on new</td></tr>
+      <tr><th>R4</th><td>A 2 mm target the camera barely resolves</td><td><span class="pill mid">medium</span></td><td>stalk 3–5 px wide in the base camera</td></tr>
+      <tr><th>R5</th><td>Blind for 1.7 s at a time, or frozen when re-planning too often</td><td><span class="pill mid">medium</span></td><td>SmolVLA's own table: 82.8 % → 51.8 % as more of each chunk is played</td></tr>
+      <tr><th>R6</th><td>Training set-up and checkpoint choice</td><td><span class="pill mid">medium</span></td><td>batch 8×4 against the paper's 64</td></tr>
+      <tr><th>R7</th><td>DAgger as run could not help: it kept the policy's own actions as labels</td><td><span class="pill ok">strong</span></td><td>DAgger theory <a class="cite" href="#r-dagger">[7]</a>; HG-DAgger, RoboTTT</td></tr>
+    </tbody>
+  </table></div>
+</div>
+<div class="callout"><span class="label">What I took from it</span>
+<p>Variety in the teacher is not free. An imitation policy with a regression loss cannot copy a coin flip: on a 50/50 choice it lands between the options, and on 75/25 it follows the majority. The teacher should give the same motion for the same scene, and recoveries should come from small noise on the executed command with clean labels (DART <a class="cite" href="#r-dart">[8]</a>), not from deliberate misses. And DAgger only works if the labels come from the teacher, never from the policy.</p></div>
+
+<!-- ============================== v3 ============================== -->
+<div class="vhead" id="v3">
+  <div class="tag">v3</div>
+  <h3>A deterministic teacher, a gated ladder, and back to ACT</h3>
+  <div class="meta"><b>9 – 15 Nov</b> · closed-loop teacher v3 · DART noise · ACT 100k steps · 610 episodes · best: 7 of 20</div>
+</div>
+<ul class="facts">
+  <li><b>Teacher</b>v3, closed loop, 36 % solve rate</li>
+  <li><b>Data</b>610 eps, half with noise</li>
+  <li><b>Policy</b>ACT, target as numbers + drawn box</li>
+  <li><b>Result</b>7/20; one layout 18/19</li>
+</ul>
+<p>The fixes from post-mortem I became a ladder of steps, each with a pass mark written down before the run: prove the teacher, prove the pipeline on one layout, record the dataset, train, and only then try DAgger or anything fancier.</p>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>If the policy can't even copy one layout, nothing else matters, so step 1 should be a single scene trained to 90 %. If it can, the rest is data and variety. ACT, not SmolVLA, because ACT reads the target numbers and trains on the laptop.</p></div>
+<p><b>Step 0, the teacher.</b> I rewrote the expert as a closed-loop function: given the arm's state and the true scene, return the next joint target. RRT only checks paths; it no longer drives. Same scene, same motion. It recovered from 32 of 36 pushes of 1–2 cm. But it solved only 73 of 200 random scenes (36 %), which meant most of the world could not be demonstrated at all.</p>
+<p><b>Step 1, one layout.</b> Fifty noisy episodes of one scene, ACT trained and tested on that scene. At 20k steps it scored 14 of 19, short of the 90 % mark; I let it run to 50k. The 40k checkpoint passed with 18 of 19. Then 50k collapsed to 1 of 19 (Figure 8). The traces explained it: the 50k policy opened the jaw at 10.0 s wherever the arm was, sometimes 3 cm above the crate. It had learned <i>when</i> to release, not <i>where</i>.</p>
+<figure>
+  <div class="frame"><img src="figures/fig_onelayout.png" alt="Line chart: success on one layout rises from 8 of 19 at 15k steps to 18 of 19 at 40k, then falls to 1 of 19 at 50k" loading="lazy"></div>
+  <figcaption><b>Figure 8. The one-layout pipeline check (11 November).</b> Same scene for training and test, 19 noisy rollouts per checkpoint; grey bars are 95 % intervals. The peak passed the gate; the collapse after it was the first warning that later checkpoints are not automatically better.<span class="src">Source: vault post-mortem I, section 6.9.</span></figcaption>
+</figure>
+<p><b>Steps 2 and 3, the real thing.</b> Dataset v3 took two days to record (610 episodes, 2.5 hours of motion). The first attempt ran out of memory at 3 a.m. with four recorders and a training job sharing 31 GB, and lost 108 finished episodes, because a LeRobot dataset cannot be read until its final write. ACT trained for 100k steps (about 14 hours on the laptop) and was tested every 5k steps on 20 held-out scenes. The best checkpoints scored 7 of 20; averaged over 55k–100k it was 25 %. Of 200 rollouts, 96 never cut, and 48 cut but did not get the truss to the crate. The pass mark had been 35 % with the jaw within 8 mm; the ladder had a rule for "below but rising" and none for "below and flat".</p>
+<p>One overnight test settled a question. The policy scored about the same on its own training scenes (20 %) as on new ones (19–21 %). So it was not memorising, and more scenes of the same kind would not help.</p>
+<div class="callout"><span class="label">What I took from it</span>
+<p>Write the pass mark down before the run, and write down what you will do if it fails. Test on enough scenes: 20 is too few (7 of 20 has an interval of 15–59 %). And a teacher that solves 36 % of the world is itself the bottleneck.</p></div>
+
+<!-- ============================== v4 ============================== -->
+<div class="vhead" id="v4">
+  <div class="tag">v4</div>
+  <h3>Hybrid, finisher, and fixing the teacher's world</h3>
+  <div class="meta"><b>16 – 17 Nov</b> · teacher takeover · learned finisher · teacher v4 · crate 23 × 28 cm · hybrid: 50 of 63</div>
+</div>
+<p>On 16 November I parked the sister module (S.H.E.A.R, for deleafing) to focus on B.L.U.S.H. Two days of experiments asked whether the policy only needs to get close, with something else finishing the job.</p>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>The literature on the "last centimetre" <a class="cite" href="#r-johns">[9]</a> says to approach with a learned policy and finish with a precise local controller. In simulation the teacher is that controller. If policy-plus-teacher scores well, the problem is only the last few centimetres.</p></div>
+<p><b>What happened.</b> The teacher took over cleanly from 235 of 252 disturbed states (93 %). Handing over when the jaw came within 50 mm of the cut point gave 50 of 63 successes, against 12 of 63 for the policy alone. I then trained a learned "finisher" on 201 teacher hand-over episodes. It added 5: it had learned the order of the motions, not to check whether it had the stalk.</p>
+<p>The more useful finding was about the teacher. Its failures depended on truss size: it solved 49 of 88 six-fruit trusses and 0 of 19 eight-fruit ones, because long trusses did not fit the 22 cm crate. Teacher v4 plus a crate of 23 × 28 cm raised it from 63 to 80 of 154 held-out scenes.</p>
+<div class="callout caveat"><span class="label">Caveat</span>
+<p>Hybrid scores measure the teacher as much as the policy. I stopped reporting them after v5.</p></div>
+
+<!-- ============================== v5 ============================== -->
+<div class="vhead" id="v5">
+  <div class="tag">v5</div>
+  <h3>A better teacher, no better policy, and the second post-mortem</h3>
+  <div class="meta"><b>18 – 23 Nov</b> · teacher v5 (82 %) · 800 episodes · ACT batch 8 → 19/100 · post-mortem II · batch 64 on a rented A100 → 44/100</div>
+</div>
+<ul class="facts">
+  <li><b>Teacher</b>v5, 163/200 new scenes</li>
+  <li><b>Data</b>800 eps, 384k frames</li>
+  <li><b>Policy</b>ACT, batch 8 → batch 64</li>
+  <li><b>Result</b>19/100 → 44/100</li>
+</ul>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>The v3 policy was capped by a teacher that solved only a third of the world. Fix the teacher to at least 90 %, re-record about 800 episodes in the new crate world, include every fix from the post-mortem, and the policy should follow.</p></div>
+<p>Teacher v5 reached 163 of 200 untouched scenes (82 %), short of the 90 % mark. I recorded with it anyway. Dataset v5 has 800 episodes (736 harvests, 64 "nothing ripe, stay still" holds), half of the harvests with DART noise. ACT trained on it for 100k steps at batch 8 on the laptop, about 10 hours, as in v3.</p>
+<p><b>What happened.</b> 19 of 100 held-out scenes at 100k, and 0 of 20 holds: in every nothing-ripe scene the arm moved anyway. 800 episodes from a teacher more than twice as good gave a policy no better than v3's 610. That was the result that made me stop again.</p>
+
+<h3 id="pm2">Post-mortem II: two hidden defects</h3>
+<p>This time I did not start with papers. I started with measurements that need no rollouts: run the policy offline on its own training frames and compare its plan with the teacher's. About 40 measurements and 13 rollout tests over three days, plus 23 research notes, gave this picture.</p>
+<ol>
+  <li><b>The miss is already there offline.</b> On frames it was trained on, the policy's jaw ended 11 mm (median) from where the teacher closed. The information was in the input: a nearest-neighbour lookup on the two cut-point numbers alone landed 3.5 mm away. So neither physics nor more data of the same kind could explain it.</li>
+  <li><b>The miss is one constant shift.</b> The plan had the right shape and length, but the whole thing sat about 10 mm off, mostly low, and pointed <i>away</i> from the average pose. An under-trained network shrinks toward the average; this one overshot.</li>
+  <li><b>Defect 1, the dropout stretch.</b> During training, dropout switches off a random 10 % of the network's inner signals at every step. When it runs, nothing is switched off, and the answer comes out about 3.5 % larger than the average answer seen in training. With dropout on and 16 answers averaged, the same network missed by 4.9 mm instead of 11.0. In nothing-ripe scenes the stretch pushed the elbow into its end stop, which is why every hold "moved".</li>
+  <li><b>Defect 2, the pictures.</b> LeRobot stores camera pictures as AV1 video. The policy trained on decoded video frames but every test fed it raw simulator pictures. The difference is invisible: 1.4 grey levels out of 255. But at the start pose the claw camera looks at a blank wall, so the encoder's faint texture was all there was in that picture, and the encoder's look-ahead had even baked in a trace of the next frame. From a raw start picture the first plan came up 6.8° short of the teacher's turn.</li>
+</ol>
+<figure class="wide">
+  <div class="frame flush"><img src="figures/img_v5_first_frame_claw.png" alt="Three panels of the claw camera's first frame: the raw picture, the stored picture, and their difference, which shows faint edges" loading="lazy"></div>
+  <figcaption><b>Figure 9. The claw camera's first picture: raw (left), as stored in the dataset (middle), and the difference (right).</b> To the eye the two pictures are identical: the jaw and a mostly blank wall. The faint texture in the difference is what the policy had learned from, and it was missing in every test.<span class="src">Source: outputs/notes/2026-11-19_v5_postmortem/first_frame_10000001_claw.png.</span></figcaption>
+</figure>
+<p>Patching both at test time (feed the stored first frame, divide out 3.5 %) took the policy from 13 to 24 of 50 <i>training</i> scenes (13 won, 2 lost, sign test p = 0.007). On held-out scenes it did nothing: 19, then 16 to 21. The defects were real, but they were not what held new scenes down. That gap was simply new scenes: patched, the policy cut with its first close 60 % of the time on scenes it had seen and 35 % on scenes it had not.</p>
+<div class="callout caveat"><span class="label">Caveat</span>
+<p>Several early readings in this post-mortem were wrong and corrected in the notes: a sign error in the miss geometry, a claim that the policy relied on the next-frame trace (it was the missing texture), and a claim that the patched result was an upper bound. I kept the corrected versions here.</p></div>
+
+<h3 id="b64">The batch-64 retrain</h3>
+<p>One open question in post-mortem II was data reuse. The one-layout check had seen each frame about 14 times; v5 (384k frames) saw each frame about twice in 100k steps at batch 8, with a learning rate that had decayed to a tenth by the end. Matching the reuse at batch 8 would have taken 640,000 steps, roughly two and a half days on the laptop.</p>
+<p>On 22 November I rented an A100 on Google Colab and retrained on the <b>same</b> dataset with four changes: batch 64, peak learning rate 3e-5 (about the square-root rule for 8× the batch), a longer warm-up, and full precision. Both defects were still in: dropout 0.1, video-decoded pictures. Every checkpoint from 25k to 70k scored 32–44; the best, 45k (about 7.5 passes over the data), scored <b>44 of 100, with 20 of 20 holds</b>. On a fresh list of 100 scenes it scored 41, so the peak was not luck. After 45k it slid (70k: 32), on training scenes too, so this was not memorising.</p>
+<div class="callout"><span class="label">What I took from it</span>
+<p>The biggest single jump of the whole project came from the most boring change: a bigger batch, a higher learning rate, and so many more passes over each frame. They changed together, so I can't say which of the three mattered most. I had spent two post-mortems looking for subtle causes when the first-order cause was that the network had barely been trained. Check the training budget per frame before anything else.</p>
+<p>The detective work was not wasted. The holds went from 0 to 20 of 20 at batch 64, consistent with more training shrinking the gap between training-mode and running answers. And v6 removed both defects at the source.</p></div>
+
+<!-- ============================== v6 ============================== -->
+<div class="vhead" id="v6">
+  <div class="tag">v6</div>
+  <h3>A new jaw that lost, three cameras that won, and 1,398 episodes</h3>
+  <div class="meta"><b>24 – 29 Nov</b> · jaw v6 designed and shelved · camera rig "trio" · frame-independent pictures · ACT batch 64, no dropout · 57/100</div>
+</div>
+<ul class="facts">
+  <li><b>Teacher</b>v5 teacher and jaw kept</li>
+  <li><b>Data</b>799 re-made + 600 new = 1,398 eps</li>
+  <li><b>Cameras</b>high + low on one post, + claw</li>
+  <li><b>Result</b>57/100 (49 on the old rule)</li>
+</ul>
+<p>Post-mortem II ended with twelve of my own ideas, weighed one by one: a better gripper, three cameras, a better base position and start pose, a bigger crate, better physics, more data. v6 is the version where I tried most of them, and the first part of it was a dead end.</p>
+
+<h3 id="jaw">The jaw campaign</h3>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>The v5 losses at the cut had a mechanical look: in 46 of 51 trusses lost right after the cut, only one pad was pressing. A jaw whose pads clamp the stalk before the blades touch it, with a cut zone covering the whole of the jaw's mouth, should fix both the misses and the drops.</p></div>
+<p>I designed that jaw (Figure 3b) from one script that writes both the printable STL files and the simulated model, so the two cannot drift apart. In simulation it cut 3, 4 and 5 mm stalks and held them through a shake in 9 of 9 checks. Then the teacher had to carry trusses with it, and it lost.</p>
+<div class="tbl">
+  <div class="cap"><b>Table 3. Same teacher, two jaws.</b> Teacher success on 180 tuning scenes, up to 6 retries. "Old setup" is the v5 base position and start pose.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>Jaw</th><th>Teacher logic</th><th>Base</th><th class="r">Solved</th><th class="r">%</th></tr></thead>
+    <tbody>
+      <tr class="hi"><th>old (v5)</th><td>old</td><td>old setup</td><td class="r">155</td><td class="r">86</td></tr>
+      <tr><th>old (v5)</th><td>old</td><td>new base</td><td class="r">141</td><td class="r">78</td></tr>
+      <tr><th>v6</th><td>old, aim 2 mm</td><td>new base</td><td class="r">128</td><td class="r">71</td></tr>
+      <tr><th>v6</th><td>v6 carry package, aim 2 mm</td><td>new base</td><td class="r">131</td><td class="r">73</td></tr>
+      <tr><th>v6</th><td>v6 carry package, aim 8 mm</td><td>new base</td><td class="r">120</td><td class="r">67</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note">Source: research_notes/Truss grip and carry research/own_sim_measurements.md, sections 10, 13, 14 and 16. On scenes with an identical layout and the same target, the old jaw beat the new one 113 to 96 on the new base.</div>
+</div>
+<p>The traces showed why. As the new jaw snapped shut, the stalk rolled about its own axis, 11° to 111° in the last 0.2 s, and the truss then turned in the pads on the way to the crate. The flat pads that clamp first also push the still-attached truss sideways before the cut. A literature pass on grip and carry (section 5) agreed: almost every real truss harvester pinches the stalk and lets the truss hang, and a flat pinch holds only a fraction of the torque a tilted truss puts on it. Ideas that would have made the simulation hold, such as gluing the truss to the jaw, were ruled out because they cannot be built.</p>
+<p>On 26 November I stopped: <b>keep the old jaw, the old teacher and the old setup.</b> Re-checked on 180 fresh scenes, that combination solved 298 of 360 (83 %), and once it found a plan it hardly ever failed (298 of 305).</p>
+<div class="callout"><span class="label">What I took from it</span>
+<p>A part that passes its own unit test (cut and hold, 9 of 9) can still lose the system test (carry it to the crate). Compare on identical layouts, change one factor at a time, and keep a held-out half: the closer-aim "win" for the new jaw sat entirely in the half it was first scored on.</p></div>
+
+<h3 id="trio">Three cameras, placed by a score</h3>
+<p>Instead of guessing camera positions, I scored them. For each lens position on a grid around the cart, the script checked over the 734 recorded v5 scenes whether the cut point was in view at the start, whether stalk and blade were both visible before and at the cut, and how far apart two views' sight lines crossed. Positions within 4 cm of the arm's swept path or a plant were dropped.</p>
+<p>The winner was one post 35 cm left of the arm, with a high lens at 42 cm looking down over the arm and a low one at 5 cm looking up the row. With the claw camera, the policy now sees the cut point at the start in 98 % of scenes instead of 79 %, and stalk and blade together before the cut in 98–99 % instead of 57 %.</p>
+<figure class="wide">
+  <div class="frame flush"><img src="figures/img_v6_three_cameras.jpg" alt="Grid of three camera views over four moments of an episode: start, just before the cut, the cut, carrying to the crate" loading="lazy"></div>
+  <figcaption><b>Figure 10. An old episode re-rendered through the three new cameras.</b> Columns: high, low, claw. Rows: start, just before the cut, the cut, carrying. The green box marks the truss to cut.<span class="src">Source: outputs/v6/remake_dry/shots/three_cameras_near_truss.png.</span></figcaption>
+</figure>
+
+<h3 id="ds6">Dataset v6: re-made, not re-recorded</h3>
+<p>The v5 recorder had logged the full simulator state at every frame. That made it possible to re-make all 800 old episodes through the new cameras without re-running the teacher: set the logged state, render, copy the joint commands bit for bit. 799 survived (one seed builds a different scene on MuJoCo 4.0.1). On top came 600 new episodes, aimed at the parts of the row and the heights the old data covered thinly, so every cell ended with 106–107 episodes. One new episode was removed because a carried truss knocked the new camera post.</p>
+<p>The pictures are now stored as H.264 with every frame a key frame. A gate checks that a stored frame equals the same picture sent through the encoder alone, so a test picture and a training picture can never differ in kind again. The cost was size: 51 GB instead of 6.6 GB.</p>
+
+<h3 id="t6">Training and the slide after 20k</h3>
+<p>ACT on the A100 again: batch 64, learning rate 3e-5 held constant, <b>dropout off</b>. The compute units ran out at 6:33 a.m., around step 33k, so the run has checkpoints from 5k to 30k. The best, 20k, scored 49 of 100 on the old rule and <b>57</b> on the new one. After 20k it slid: 36 at 25k, 26 at 30k (20k vs 30k: 35 scenes to 12, p = 0.001). Cutting stayed level at 71–75; what grew was trusses lost right at the cut, 7 → 24 → 37. The later checkpoints stopped short with the stalk about 8 mm too shallow in the jaw, then closed anyway.</p>
+
+<h3 id="day12">Two days of cheap tests</h3>
+<p>On 29 November I ran a batch of tests that need no training, each with a prediction written down first. The useful ones:</p>
+<ul>
+  <li><b>The new jaw under the v6 policy:</b> 2 of 100. Its cutting point sits 21.5 mm further back, and the policy stopped where the old jaw would have cut. Inconclusive about the jaw, conclusive about mixing jaws.</li>
+  <li><b>Averaging the weights</b> of 15k, 20k and 25k: 48, no better than 20k alone.</li>
+  <li><b>Does it follow the target?</b> Shifting only the six target numbers by 30 px moved the close by 0.4 mm at most: <b>the numbers are ignored.</b> Shifting the drawn box moved the jaw about a fifth of the way. The lesson from v1 had quietly reversed.</li>
+  <li><b>The teacher alone</b> solved 96 of the 100 test scenes and 92 of a fresh 100, never-cut 0–1, in both halves of the row. Whatever the policy misses, the demonstrations are there.</li>
+  <li><b>The success rule.</b> Seven of the drops were trusses lying across the crate wall with a fruit or two outside. I decided these count: a truss partly in the crate is harvested. The old all-fruit rule stays in the logs as a second column.</li>
+</ul>
+
+<!-- ============================== v7 ============================== -->
+<div class="vhead" id="v7">
+  <div class="tag">v7</div>
+  <h3>Teaching recovery at the stalk</h3>
+  <div class="meta"><b>29 Nov – 1 Dec</b> · +300 wobble episodes · +300 DAgger rescues · 320 × 240 pictures · trained on the laptop · 62/100, 60/100 on a fresh list</div>
+</div>
+<ul class="facts">
+  <li><b>Data</b>1,998 eps, 957k frames</li>
+  <li><b>New</b>wobble at the stalk + DAgger</li>
+  <li><b>Training</b>laptop, 2 × 32 accumulated</li>
+  <li><b>Result</b>62/100; 60 fresh</li>
+</ul>
+<div class="callout thinking"><span class="label">What I thought</span>
+<p>The v6 failures were at the stalk: closing beside it, or closing too shallow. Yet the teacher always lines up within 1.5 mm before it closes, so the dataset never shows the state "jaw near the stalk but off", or what to do from there. The noisy half of v6 adds noise on the way in, but the teacher corrects it before the close. So: record that state on purpose.</p></div>
+<p>Two kinds of new episode. <b>Wobble</b>: the teacher's executed command is held 4–12 mm short of the stalk or 2–5 mm to the side for half a second, then it lines up and closes, while the recorded label stays the correct pose. <b>DAgger</b>: the v6 policy drives, and when it stalls, harms something or is about to close more than 6 mm short, the teacher takes over and the rescue is recorded. 300 of each; the DAgger rescues came from 1,252 attempted scenes. To train on the laptop, every picture was shrunk to 320 × 240.</p>
+<div class="callout caveat"><span class="label">Caveat</span>
+<p>Shrinking was a compromise with a known cost: the v6 policy given half-resolution pictures dropped from 57 to 38. A policy trained at 320 × 240 is a different thing, but the test says fine detail matters for aiming.</p></div>
+<p><b>What happened.</b> The 20k checkpoint scored <b>62 of 100</b>, the best result so far (10k: 52, 15k: 22). On the fresh list it scored 60, and v6 scored 59. Over both lists v7 won 122 to 116, which a sign test cannot tell apart from chance (p = 0.58). On the old all-fruit rule it scored 51 against v6's 53. v7 traded one failure for another: fewer closes beside the stalk (29 → 20 over both lists), more trusses lost right at the cut (5 → 11).</p>
+<p>The cause turned up later. Of the 300 DAgger rescues, only 80 slid straight onto the stalk. 211 first backed away, many from within 4 cm. So for an open jaw just short of the stalk, the new data said "back off" about two and a half times as often as "go in".</p>
+<div class="callout"><span class="label">What I took from it</span>
+<p>The label is the lesson. A rescue that starts by backing off teaches backing off. Before recording corrections, decide what the correct action from that state is, and check that the recorded rescues say it.</p></div>
+
+<!-- ============================== v8 ============================== -->
+<div class="vhead" id="v8">
+  <div class="tag">v8</div>
+  <h3>Fixing the close (in progress)</h3>
+  <div class="meta"><b>2 Dec →</b> · five steps, cheapest first · target 140 of 200 over both lists</div>
+</div>
+<p>v8 is a plan written after the failure analysis in section 7, with the target set before any result: 70 % over both lists (140 of 200), compared scene by scene.</p>
+<ol>
+  <li><b>Step 0: play the same policy differently.</b> Shorter chunks, a refiner that re-plans the arm near the stalk, weight blends, a simulated inference delay. Nothing gained on both lists (Figure 17). Shorter chunks trade one close failure for the other; the refiner helps by the crate and hurts near the arm.</li>
+  <li><b>Step 1: retrain v7 without the 211 back-off rescues</b> (1,787 episodes). At 10k it scored 49, against v7's 52 at 10k: level, within the noise. Training finished on the evening of 2 December; the readout at 20k is running as I write.</li>
+  <li><b>Step 2: DAgger whose rescues slide straight in</b>, with a new trigger for "waited near the stalk". A trial kept 25 of 80 scenes, and every kept rescue starts with a slide in.</li>
+  <li><b>Step 3: a short cool-down</b> from the best checkpoint with a decaying learning rate and weight averaging (EMA). Not run yet.</li>
+  <li><b>Step 4: a camera nearer the crate end.</b> On paper only: the best spot gives a 3D fix at the start in 98 % of crate-half scenes instead of 72 %, but does not see the cut itself any better, so the gain may be small.</li>
+</ol>
+
+</section>
+
+<section id="lit">
+<h2 id="literature"><span class="num">5</span>What I read, and what it changed</h2>
+<p>Most of the reading happened in four bursts, each triggered by a result I couldn't explain: post-mortem I (8–9 November, about 140 papers in nine reports), the RL question (15 November), grip and carry (25–26 November), and policy failures (29 November). Research agents did much of the first-pass reading from full texts. I then read the reports, and a second pass fact-checked the key claims against the papers.</p>
+<p>The tables below are not a survey. Each row is a paper that changed a decision, with the number that convinced me. They cover 49 of the roughly 140 sources I read; the full reading notes, with every paper and its takeaway, are in the project's research reports.</p>
+
+<h3 id="lit-data">Imitation learning, data and the teacher</h3>
+<div class="tbl wide">
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th>What it showed</th><th>What it changed here</th></tr></thead>
+    <tbody>
+      <tr><th>ACT <a class="cite" href="#r-act">[1]</a></th><td>50 scripted demos: 86 % on a sim cube transfer. Chunking takes success from 1 % (k = 1) to 44 % (k = 100). The CVAE matters for human data, "almost no difference" for scripted data "because dataset is fully deterministic".</td><td>The policy for v1 and v3–v8; chunks of 100 played whole. A forensic re-run <a class="cite" href="#r-kang">[21]</a> found even the human-data CVAE drop did not reappear, so I never tuned it.</td></tr>
+      <tr><th>Motion Policy Networks <a class="cite" href="#r-mpinets">[6]</a></th><td>A more consistent planner as expert: 95.3 % vs 80.4 %, with half the demonstrations; 0.9 % vs 13.8 % collisions.</td><td>The deterministic closed-loop teacher of v3.</td></tr>
+      <tr><th>Scaling Up and Distilling Down <a class="cite" href="#r-sdd">[10]</a>; Neural MP <a class="cite" href="#r-neuralmp">[11]</a></th><td>On the same random-planner data, a regression head scores 29–36 % where diffusion gets 79 %; Neural MP says ACT "performs poorly, largely due to its design choice of using an L1 loss".</td><td>Remove coin flips from the teacher rather than change the head.</td></tr>
+      <tr><th>Data Quality in IL <a class="cite" href="#r-belkhale">[13]</a>; DART <a class="cite" href="#r-dart">[8]</a></th><td>"Making actions more consistent tends to increase policy success". Noise on the executed action with clean labels: 49 % → 79 % on a real grasping task.</td><td>Half the episodes from v3 on carry DART noise; v7's wobble is a held version of it.</td></tr>
+      <tr><th>MimicGen <a class="cite" href="#r-mimicgen">[12]</a></th><td>"A large jump in performance from 200 to 1000, but not much from 1000 to 5000"; action noise essential.</td><td>Aim for roughly 600–1,000 episodes, then stop adding the same kind.</td></tr>
+      <tr><th>Data Scaling Laws <a class="cite" href="#r-lin">[14]</a></th><td>Diversity of scenes matters far more than demonstration count; about 50 demos per situation.</td><td>v6's 600 new episodes went to the thinly covered cells, about 107 per cell.</td></tr>
+      <tr><th>aviadarn/so101-lerobot <a class="cite" href="#r-aviadarn">[48]</a></th><td>The closest public analogue: ACT on a scripted MuJoCo SO-101 expert, 34 % at 50 demos to 88–92 % at 600 on unseen layouts; "training loss keeps falling while success drops".</td><td>The expectation for scale, and checkpoints chosen by rollouts, never by loss.</td></tr>
+      <tr><th>DAgger <a class="cite" href="#r-dagger">[7]</a>; Learning by Cheating <a class="cite" href="#r-lbc">[15]</a>; HG-DAgger <a class="cite" href="#r-hgdagger">[16]</a></th><td>The expert must label the states the learner visits, and must be able to recover from them. A privileged teacher labelling every student state: 16 → 100 % (LbC).</td><td>v2's DAgger was wrong on both counts. v7's DAgger used teacher labels only, but its rescues backed away (section 4, v7).</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="lit-target">Telling the policy where to go</h3>
+<div class="tbl wide">
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th>What it showed</th><th>What it changed here</th></tr></thead>
+    <tbody>
+      <tr><th>KAT <a class="cite" href="#r-kat">[4]</a></th><td>The same diffusion policy from pixels: 10 %; with keypoints as numbers: 59 %.</td><td>The target as numbers, from v1 on.</td></tr>
+      <tr><th>HarvestPoint-ACT <a class="cite" href="#r-harvestpoint">[5]</a></th><td>Plain ACT on artificial citrus: approached 76 % of the time, grasped 0 %; with a harvest-point token, 88 %.</td><td>Confirmed the target signal; also the failure "closes before the fingers touch the fruit".</td></tr>
+      <tr><th>EPACT <a class="cite" href="#r-epact">[25]</a></th><td>Clustered strawberries: ACT 35 %, ACT with an end-pose prediction 71.7 % (text and table disagree by 5 points).</td><td>End-pose loss is on the list for v8+.</td></tr>
+      <tr><th>Pepper harvesting with DP <a class="cite" href="#r-pepper">[26]</a></th><td>The one end-to-end learned cutting result I found: 28.95 % over 221 field trials. The policy aimed "relative to the fruit rather than… the peduncle", and dropped fruit when it reopened the gripper.</td><td>Where 50–60 % sits: above the only published learned cutter, below engineered truss harvesters.</td></tr>
+      <tr><th>HAMSTER <a class="cite" href="#r-hamster">[27]</a>; Transporter Networks <a class="cite" href="#r-transporter">[28]</a></th><td>A path given as its own image channel beat one drawn over the picture (1.00 vs 0.83). The counter-case: a state-only network with perfect poses needed 1,000 demos to reach 82 %.</td><td>Kept both the drawn box and the numbers; v6's probe later found the numbers ignored.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="lit-train">Training, evaluation and the last centimetre</h3>
+<div class="tbl wide">
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th>What it showed</th><th>What it changed here</th></tr></thead>
+    <tbody>
+      <tr><th>robomimic <a class="cite" href="#r-robomimic">[17]</a></th><td>Picking by validation loss can be catastrophic (0.7 % vs 64 % on one task); a 10× learning rate roughly halved success (82.0 → 41.3).</td><td>Checkpoints chosen by rollouts; caution about my 3e-5. Diffusion Policy <a class="cite" href="#r-dp">[18]</a> reports gaps of 7–36 points between the best checkpoint and the mean of the last ten, so I report both best and fresh-list scores.</td></tr>
+      <tr><th>Beyond Validation Loss <a class="cite" href="#r-sun">[22]</a>; Cowling <a class="cite" href="#r-cowling">[23]</a></th><td>Success can plateau while coverage falls; on an SO-101, lower held-out error did not mean more success.</td><td>Read the v6 slide after 20k as real, not noise.</td></tr>
+      <tr><th>Kress-Gazit et al. <a class="cite" href="#r-kress">[24]</a></th><td>Write the success definition before the test; match conditions; small differences need paired tests.</td><td>Predictions written before every test from 29 November; sign tests on paired scenes.</td></tr>
+      <tr><th>BID <a class="cite" href="#r-bid">[19]</a>; RTC <a class="cite" href="#r-rtc">[20]</a></th><td>No universally best action horizon; temporal ensembling "performs poorly across the board" when chunks disagree.</td><td>Explains why 25-step re-planning and ensembling never helped here.</td></tr>
+      <tr><th>Coarse-to-fine IL <a class="cite" href="#r-johns">[9]</a></th><td>Approach with a learned policy, finish with a replayed precise motion: 70 % from one demonstration; the last-inch correction is worth about 26 points.</td><td>The v4 hybrid test.</td></tr>
+      <tr><th>ResiP <a class="cite" href="#r-resip">[31]</a>; residual off-policy RL <a class="cite" href="#r-resfit">[32]</a>; RL Token <a class="cite" href="#r-rlt">[33]</a>; HIL-SERL <a class="cite" href="#r-hilserl">[34]</a></th><td>Residual RL turns a policy that already arrives into a precise one (e.g. 5 → 99 % in sim), but needs tens of millions of steps for PPO, and a weak base cannot be rescued.</td><td>My RL answer on 15 November was "not yet": the policy did not yet arrive, and in sim the teacher already is the precise finisher.</td></tr>
+      <tr><th>SmolVLA <a class="cite" href="#r-smolvla">[3]</a>; OpenVLA <a class="cite" href="#r-openvla">[29]</a>; Dream Machines <a class="cite" href="#r-dreammachines">[30]</a></th><td>SmolVLA's own table: playing 50 of 50 chunk steps scores 51.8 % against 82.8 % for 10. Corrections from the field took a π0.5 policy from 28 % to 88 % on one real task.</td><td>Why v2 was blind for 1.7 s at a time; VLAs parked until the target can be given to them.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="lit-grip">Holding and carrying a truss</h3>
+<div class="tbl wide">
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th>What it showed</th><th>What it changed here</th></tr></thead>
+    <tbody>
+      <tr><th>Kondo et al. 2010 <a class="cite" href="#r-kondo2010">[35]</a>, 2009 <a class="cite" href="#r-kondo2009">[36]</a></th><td>A spring grasper beside the cutter, cluster hanging: 20 N on an 8 mm stalk, 40 N "necessary" for quick moves; 10 of 20 harvested. Hanging clusters swing at 1.5–1.9 Hz.</td><td>A 4 N friction-only pinch is low; carries must be gentle.</td></tr>
+      <tr><th>AHPPEBot <a class="cite" href="#r-ahppebot">[37]</a>; Denso patent <a class="cite" href="#r-denso">[38]</a>; Kok <a class="cite" href="#r-kok">[39]</a></th><td>Tomato truss harvesting by sawing into a catch pocket (86.67 % autonomous); a patented spring grip with biting ridges; a hook gripper because pinch grips made trusses "swing and wobble".</td><td>The options list for a future jaw: form closure, not more force.</td></tr>
+      <tr><th>de Haan et al. <a class="cite" href="#r-dehaan">[40]</a>; Costanzo et al. <a class="cite" href="#r-costanzo">[41]</a></th><td>On a small arm, "undesired tilting… frequently observed"; a pinched object "behaves like a pendulum".</td><td>The v6 jaw's truss rotation is expected physics, not only a sim artefact.</td></tr>
+      <tr><th>MuJoCo docs <a class="cite" href="#r-mujoco">[43]</a>; Waltersson &amp; Karayiannidis <a class="cite" href="#r-waltersson">[42]</a></th><td>A persistent tangential load gives "a nonzero steady slip velocity. This is expected behavior". Flat printed pads reach only about 40–80 % of ideal twisting resistance.</td><td>Some of the simulated slip is solver creep; a bench test on real stalks is needed before printing.</td></tr>
+      <tr><th>Xie et al. <a class="cite" href="#r-xie">[44]</a>; Singh et al. <a class="cite" href="#r-singh">[45]</a></th><td>Cherry tomatoes detach at 0.58–2.46 N; a measured cherry truss weighs about 168 g.</td><td>The simulated fruit break force; the simulated truss is lighter than a real one.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="lit-analogue">A public build to compare against</h3>
+<p>The closest public project to B.L.U.S.H that I found is a video series by "walnut sensei" (Weike Shi) <a class="cite" href="#r-sockbot">[49]</a>: an SO-101 on a tracked base that picks up socks with ACT, then π0.5, then a YOLO box plus DAgger and LoRA. A second, closer analogue is an ACT strawberry harvester on an SO-ARM101 <a class="cite" href="#r-rai">[47]</a>, which reports that full pedicel detachment "was not reliably achieved" and gives no success rate. The video series' most useful finding matched mine from the other side: with only the wrong object in view, the policy still reached for the sock 73 % of the time, because "I was sure the policy would only follow the box, but apparently it doesn't". It took "don't pick" episodes and corrections to fix. The box is necessary, not sufficient.</p>
+</section>
+
+<section id="results">
+<h2 id="results-h"><span class="num">6</span>Results: why success is higher now</h2>
+<p>On 1 December I re-ran the best checkpoint of every version on the same 100 held-out scenes, on MuJoCo 4.0.1, with the same guards, the same execution (whole chunks of 100) and both success rules. This is the only like-for-like comparison in the paper.</p>
+<figure class="wide">
+  <div class="frame"><img src="figures/fig_progress.png" alt="Horizontal bar chart of the best checkpoint of each version on 100 held-out scenes: v3 28, v5 18, v5 on MuJoCo 4 21, v5 batch 64 47, v6 blend 53, v6 57, v7 62, with 95 percent intervals" loading="lazy"></div>
+  <figcaption><b>Figure 11. Best policy of each version, same 100 scenes, policy alone.</b> Bars use the current rule (part of the truss in the crate); ticks show the old all-fruit rule; whiskers are 95 % Wilson intervals. v7 vs v6 is not a real difference (see v7 in section 4); v5 batch 64 vs v5 batch 8 is.<span class="src">Source: outputs/notes/2026-12-01_all_evals/RESULTS.md. Data: paper/data/results.json.</span></figcaption>
+</figure>
+
+<div class="tbl wide">
+  <div class="cap"><b>Table 4. The like-for-like table.</b> 100 scenes of <code>heldout_v5</code>, policy alone, 1 December 2026. "Never cut" means the jaw closed but missed the stalk; "closest" is the median closest approach of the blade to the cut point.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>Policy</th><th>Checkpoint</th><th class="r">Success</th><th class="r">Old rule</th><th class="r">Cut</th><th class="r">Never cut</th><th class="r">Closest</th></tr></thead>
+    <tbody>
+      <tr><th>v3 · 610 eps, batch 8</th><td>45k</td><td class="r">28</td><td class="r">27</td><td class="r">57</td><td class="r">43</td><td class="r">13.6 mm</td></tr>
+      <tr><th>v5 · 800 eps, batch 8</th><td>70k</td><td class="r">18</td><td class="r">13</td><td class="r">41</td><td class="r">59</td><td class="r">13.3 mm</td></tr>
+      <tr><th>v5 · same, re-trained on MuJoCo 4.0.1</th><td>100k</td><td class="r">21</td><td class="r">14</td><td class="r">48</td><td class="r">52</td><td class="r">12.4 mm</td></tr>
+      <tr><th>v5 · batch 64, lr 3e-5</th><td>45k</td><td class="r">47</td><td class="r">41</td><td class="r">73</td><td class="r">27</td><td class="r">7.2 mm</td></tr>
+      <tr><th>v6 · weight blend</th><td>15+20+25k</td><td class="r">53</td><td class="r">48</td><td class="r">80</td><td class="r">20</td><td class="r">5.6 mm</td></tr>
+      <tr><th>v6 · 3 cameras, 1,398 eps</th><td>20k</td><td class="r">57</td><td class="r">53</td><td class="r">74</td><td class="r">26</td><td class="r">7.2 mm</td></tr>
+      <tr class="hi"><th>v7 · +600 eps, 320×240</th><td>20k</td><td class="r">62</td><td class="r">51</td><td class="r">83</td><td class="r">17</td><td class="r">9.1 mm</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note">Not shown: the one-layout pipeline check (0 of 100: it was trained on a single scene and is not a harvesting policy). The same 20k checkpoint of v7 scored 60 on a traced re-run, and 60 on the fresh list <code>heldout_v7</code>, where v6 20k scored 59. Source: outputs/notes/2026-12-01_all_evals/RESULTS.md; reports/Where v7 fails and the v8 plan.md.</div>
+</div>
+
+<h3 id="why-higher">What made the difference</h3>
+<p>Reading Table 4 from top to bottom, with the caveat that v6 changed several things at once:</p>
+<ol>
+  <li><b>Training each frame enough: 18–21 → 47.</b> Same data, same defects, same evaluation. Only the batch (8 → 64), the learning rate and the number of passes over the data changed (about 7.5 passes at the 45k checkpoint against 1.5–2 for the batch-8 runs). This is the largest step, and the best-isolated one, though the three changes are not separated.</li>
+  <li><b>A better teacher did not move the policy by itself.</b> v3's teacher solved 36 % of scenes and v5's 82 % (Table 6), yet the batch-8 policies scored 28 and 18. A better teacher raises the ceiling; whether it was needed for the later gains, nothing here tests.</li>
+  <li><b>The v6 rebuild: 47 → 57.</b> Three cameras placed by a score, pictures stored the way tests see them, no dropout, 1,398 episodes spread evenly, a constant learning rate. These came together, so I can't split the 10 points between them, and 10 points on 100 scenes is at the edge of what one test can show.</li>
+  <li><b>v7's 600 recovery episodes: 57 → 62, not a measurable gain.</b> On both lists, 122 vs 116 of 200 (p = 0.58).</li>
+</ol>
+<p>What did not help, measured: more episodes of the same kind at batch 8 (610 → 800); a newer MuJoCo; averaging checkpoints' weights; temporal ensembling; re-planning more often; a new jaw; a learned finisher.</p>
+
+<figure class="wide">
+  <div class="frame"><img src="figures/fig_checkpoints.png" alt="Line chart of successes out of 25 scenes at every saved checkpoint for v3, v5, v5 batch 64, v6 and v7; batch-64 runs peak higher and earlier" loading="lazy"></div>
+  <figcaption><b>Figure 12. Every checkpoint, first 25 scenes.</b> The batch-8 runs (v3, v5) stay flat around 4–7 of 25 for 100k steps. The batch-64 runs climb faster and peak early (v5b64 at 45k, v6 and v7 at 20k); v5b64 and v6 then slide, and v7 ended at 20k. On 100 scenes v6 went 25, 36, 48, 57, 40, 30 from 5k to 30k. With 25 scenes a single point moves ±3–4 between re-runs; read the shapes, not the points.<span class="src">Source: outputs/notes/2026-12-01_all_evals/RESULTS.md. Steps are optimiser updates.</span></figcaption>
+</figure>
+
+<div class="tbl">
+  <div class="cap"><b>Table 5. Earlier results that are not comparable.</b> Different scene lists, success rules, simulator versions and sizes; shown for the story only.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>When</th><th>Policy</th><th>Test</th><th class="r">Result</th></tr></thead>
+    <tbody>
+      <tr><th>31 Oct</th><td>ACT, single fruit, box drawn only</td><td>10 new layouts</td><td class="r">0/10</td></tr>
+      <tr><th>1–3 Nov</th><td>ACT, single fruit, box as numbers</td><td>15 new layouts</td><td class="r">8/15</td></tr>
+      <tr><th>5 Nov</th><td>SmolVLA, whole action expert, trusses</td><td>20 scenes</td><td class="r">2/20</td></tr>
+      <tr><th>6 Nov</th><td>SmolVLA + 100 DAgger episodes</td><td>10 scenes</td><td class="r">0/10</td></tr>
+      <tr><th>11 Nov</th><td>ACT, one layout (pipeline check)</td><td>19 rollouts, same layout</td><td class="r">18/19</td></tr>
+      <tr><th>15 Nov</th><td>ACT v3, best checkpoints</td><td>20 held-out scenes</td><td class="r">7/20</td></tr>
+      <tr><th>19 Nov</th><td>ACT v5, 100k</td><td>100 held-out, MuJoCo 3.8.1, old rule</td><td class="r">19/100</td></tr>
+      <tr><th>23 Nov</th><td>ACT v5 batch 64, 45k</td><td>same, before the guards</td><td class="r">44/100</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="tbl">
+  <div class="cap"><b>Table 6. The teacher's own success, by version.</b> The ceiling the policy copies. The scene sets differ between rows, so read each row with its set.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>Teacher</th><th>Scene set</th><th class="r">Solved</th><th class="r">%</th></tr></thead>
+    <tbody>
+      <tr><th>v3</th><td>200 random scenes, old crate</td><td class="r">73 / 200</td><td class="r">37</td></tr>
+      <tr><th>v3</th><td>154 held-out scenes, old crate</td><td class="r">63 / 154</td><td class="r">41</td></tr>
+      <tr><th>v4</th><td>same 154, crate 23×28 cm</td><td class="r">80 / 154</td><td class="r">52</td></tr>
+      <tr><th>v5</th><td>200 untouched seeds</td><td class="r">163 / 200</td><td class="r">82</td></tr>
+      <tr><th>v6 jaw, old teacher, new base</th><td>180 tuning scenes</td><td class="r">122 / 180</td><td class="r">68</td></tr>
+      <tr><th>old jaw, old teacher, new base</th><td>180 tuning scenes</td><td class="r">141 / 180</td><td class="r">78</td></tr>
+      <tr class="hi"><th>old jaw, old setup (kept)</th><td>180 tuning + 180 fresh</td><td class="r">298 / 360</td><td class="r">83</td></tr>
+      <tr><th>kept teacher</th><td><code>heldout_v5</code> (teacher-solvable by construction)</td><td class="r">96 / 100</td><td class="r">96</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note">Source: paper/data/results.json, teacher_by_version (post-mortem I; outputs/notes/2026-11-18_teacher_v5/PLAN.md; own_sim_measurements.md; outputs/notes/2026-12-01_all_evals/RESULTS.md).</div>
+</div>
+</section>
+
+<section id="failures">
+<h2 id="where-it-fails"><span class="num">7</span>Where it still fails</h2>
+<p>At 62 of 100, the 38 failures are worth more than the successes. A traced re-run of v7 (60 of 100, same outcome in 94 scenes) recorded where the jaw and the stalk were at every frame.</p>
+<figure class="wide">
+  <div class="frame"><img src="figures/fig_buckets.png" alt="Stacked bars of outcomes for v6 20k, v7 20k and its rerun: success, closed beside the stalk, cut then dropped at once, lost before crate, fruit off or wrong cut" loading="lazy"></div>
+  <figcaption><b>Figure 13. Where the failures are.</b> 100 scenes each. v7 has fewer closes beside the stalk than v6 (17 vs 26) and more trusses dropped right after the cut (12 vs 5). Carrying and placing cost almost nothing: when the teacher took over just after the cut, it delivered at most about 5 more per 100.<span class="src">Source: reports/Where v7 fails and the v8 plan.md.</span></figcaption>
+</figure>
+<p><b>Both big failure types happen at the close.</b> In all 17 never-cut scenes the jaw closed about a centimetre beside the stalk. In all 12 dropped-at-the-cut scenes the arm stopped with the stalk a median 5.9 mm short of the blade, then closed anyway, so the blade nicked the stalk with the tips and the pads never got it.</p>
+<p><b>The close is decided early.</b> With whole chunks, the plan that contains the close is made about 1.35 s (0.9–2.2 s) before the jaw shuts, when the jaw is still 2–4 cm from the stalk. The farther away the jaw was at that last look, the worse the outcome (Figure 14).</p>
+<figure>
+  <div class="frame"><img src="figures/fig_lastlook.png" alt="Bar chart: success 73 percent when the jaw was under 20 mm from the stalk at the last look, 67 percent at 20 to 30, 55 percent at 30 to 45, 29 percent over 45 mm" loading="lazy"></div>
+  <figcaption><b>Figure 14. Success by how far the jaw was at the policy's last look before closing.</b> v7 20k, traced re-run.<span class="src">Source: reports/Where v7 fails and the v8 plan.md.</span></figcaption>
+</figure>
+<p><b>It is worse at the far end of the row.</b> The half of the row nearest the arm succeeded 41 of 51 times; the half by the crate only 21 of 49. Closes more than a centimetre off happened 14 times there against 2 near. The cameras explain part of it: those trusses are 0.44 m from the lenses instead of 0.29 m, and the two cameras' sight lines cross at 49° instead of 77°, so depth is poorer. The aim itself has no bias (slope 0.99), and the teacher solves both halves equally (47 of 49 and 49 of 51), so the demonstrations are there. It is a learning problem.</p>
+<figure class="wide">
+  <div class="frame"><img src="figures/img_v7_geometry.png" alt="Left: top view of the camera post, near and far targets and the crate. Right: the 100 test targets plotted along the row by height, coloured by success, with failures clustered by the crate" loading="lazy"></div>
+  <figcaption><b>Figure 15. The geometry of the far half.</b> Left: seen from above, the far targets are farther from the lenses and the sight lines cross at a shallower angle. Right: the 100 test targets seen from the aisle, successes and failures.<span class="src">Source: reports/Where v7 fails - geometry.png.</span></figcaption>
+</figure>
+<figure class="wide">
+  <div class="frame flush"><img src="figures/img_v7_close_fail.jpg" alt="Three camera views at the moment a failed close: the claw camera shows the stalk beside the jaw, the fixed cameras show the arm at the truss" loading="lazy"></div>
+  <figcaption><b>Figure 16. A close beside the stalk, seen by all three cameras.</b> Claw, low and high views at the moment the jaw shuts in one of the 17 never-cut scenes.<span class="src">Source: outputs/notes/2026-12-01_v7_failures/frames/s07_9970000_close.jpg.</span></figcaption>
+</figure>
+<p><b>Playing the same policy differently does not fix it</b> (Figure 17). Shorter chunks trade closes beside the stalk for jaws that never close at all; a refiner that re-plans the arm near the stalk helps by the crate and hurts near the arm. This is why v8 changes the data, not the playback.</p>
+<figure class="wide">
+  <div class="frame"><img src="figures/fig_step0.png" alt="Dot plot of twelve playback settings against the 62 baseline; all within the noise band except 25 actions per plan and the 15k plus 20k blend, which are worse" loading="lazy"></div>
+  <figcaption><b>Figure 17. v8 step 0: the same v7 policy, played twelve ways.</b> The band is the 95 % interval around 62. Nothing is better on both lists; two settings are clearly worse.<span class="src">Source: outputs/notes/2026-12-02_v8_step0/README.md.</span></figcaption>
+</figure>
+</section>
+
+<section id="limits">
+<h2 id="limitations"><span class="num">8</span>Limitations and practical problems</h2>
+<h3 id="lim-sim">Simulation only</h3>
+<p>Every number in this paper comes from simulation. No policy has run on the real arm, no truss has been cut by a printed jaw, and the test greenhouse is designed but not built. The gap to reality is likely large, for reasons I can name:</p>
+<ul>
+  <li><b>The policy is told the target from the simulator's truth.</b> In the real system that box comes from the ripeness detector, which in v1 found only about a quarter to a half of the simulated fruit. No teacher dataset since v3 uses the detector or any visual randomisation.</li>
+  <li><b>The cameras are a guessed lens model</b>, not calibrated hardware, and the real camera post will not stand exactly where the simulated one does.</li>
+  <li><b>The physics is uncertain where it matters most.</b> Stalk friction, pad force, break forces and the cut threshold are estimates or values from other crops. MuJoCo's soft contacts creep under a steady load, which makes some slips artefacts and may hide others. The simulated truss is lighter than a measured real one.</li>
+  <li><b>Real hobby servos lag and have backlash</b>; the simulated arm is close to perfect.</li>
+  <li><b>The scene is tidy</b>: no leaves, constant light, trusses that hang where the teacher can reach them. The scene builder only ripens trusses the teacher can plan, so the test is "of the scenes the teacher solves".</li>
+</ul>
+
+
+<figure class="wide">
+  <div class="frame"><img src="figures/img_end_post_check.png" alt="Top view of the fingertip paths of 160 recorded episodes around the arm, with the planned rig end post drawn in the swing of the arm" loading="lazy"></div>
+  <figcaption><b>Figure 18. Simulation and the real rig don't match yet.</b> The hand's paths in 160 episodes of dataset v6, seen from above, against the end post of the plank rig as first drawn: in 77 of them the arm passed within 40 mm of where the real post would stand. This check is why the plank rig was redesigned 300 mm longer, with its end frames 375 mm from the arm, where the simulator already has them.<span class="src">Source: hardware/greenhouse/pipe_rail_rig/renders/end_post_check.png.</span></figcaption>
+</figure>
+
+<h3 id="lim-stats">Statistics</h3>
+<p>With 100 scenes, a score near 60 has a 95 % interval of about ±10, and re-running the same checkpoint moves it by up to 5 (GPU inference is not bit-exact). Differences under about 10 points are not evidence; I used paired sign tests on scenes and, from v6 on, wrote predictions down before each test. <code>heldout_v5</code> was also used to choose checkpoints, which flatters the best result slightly; the fresh lists (59 and 60 for v6 and v7) are the honest numbers.</p>
+
+<h3 id="lim-compute">One laptop</h3>
+<p>Almost everything ran on a laptop with a 6 GB GPU and 31 GB of RAM, in a CPU that firmware sometimes held at about 1 GHz on the wrong charger. The constraints shaped the research:</p>
+<div class="tbl">
+  <div class="cap"><b>Table 7. What the hardware cost.</b></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Problem</th><th>What happened</th><th>What I changed</th></tr></thead>
+    <tbody>
+      <tr><th>Memory</th><td>Four recorders and a training job ran out of memory at 3 a.m.; 108 finished episodes were lost because a LeRobot dataset can't be read before its final write.</td><td>Record in parts of 25 and merge; a memory cap on every job; at least 8 GB left free.</td></tr>
+      <tr><th>GPU size</th><td>640×480 training fits only batch 8; batch 64 needed a rented A100 (34.9 of 40 GB used).</td><td>Colab for v5b64 and v6; 320×240 and gradient accumulation for v7 on the laptop.</td></tr>
+      <tr><th>Rented compute</th><td>The v6 run ran out of compute units at 6:33 a.m., near step 33k of 50k. The A100 was often unavailable; three tries gave T4 or L4 cards that can't run the recipe.</td><td>Checkpoints every 5k copied off the machine, so the run was still usable.</td></tr>
+      <tr><th>Disk</th><td>v6 is 51 GB of video; the peak during the build was 104 GB of 134 free.</td><td>Datasets moved off the laptop to cloud storage after each build.</td></tr>
+      <tr><th>Time</th><td>A 100-scene test takes 42–50 min; 100k training steps at batch 8 about 14 h; recording v6 took 12 h on three workers.</td><td>Cheap tests first; predictions written before each long one.</td></tr>
+      <tr><th>Leaks</th><td>A collision checker leaked 0.16 GB per scene; LeRobot's video decoder cache leaked 0.33 MB per step and killed two v7/v8 trainings.</td><td>Both fixed and documented.</td></tr>
+      <tr><th>Crashes</th><td>The NVIDIA driver crashed under 12 rendering processes; a power cut left a dataset without file footers.</td><td>Fewer parallel jobs; finalise datasets on recovery.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h3 id="lim-ai">How the work was done</h3>
+<p>I did this project with heavy use of AI coding and research agents (Claude). The agents wrote most of the code, ran the experiments I asked for, and did much of the first-pass reading; I made the decisions and set what was tested and what counted. Every number here comes from logs written by the code at the time, not from an agent's summary, and the references were checked against their primary pages.</p>
+</section>
+
+<section id="lessons">
+<h2 id="lessons-h"><span class="num">9</span>Lessons</h2>
+<ol class="lessons">
+  <li><b>Check the training budget before looking for subtle causes.</b><p>The biggest jump in the project came from a bigger batch and higher learning rate, which trained each frame about 7.5 times by the best checkpoint instead of 1.5–2. Two post-mortems came first. Count passes over the data before anything else.</p></li>
+  <li><b>Make test pictures and training pictures the same kind of thing.</b><p>A 1.4-grey-level difference, invisible to me, cost the policy its first move. Store frames independently and gate the dataset on "stored equals encoded-live".</p></li>
+  <li><b>A deterministic teacher, with noise only on what it executes.</b><p>Coin flips in the demonstrator are averaged or followed by majority; recoveries should come from noise on the executed command with clean labels.</p></li>
+  <li><b>Probe what the policy actually uses.</b><p>Move the target and see if the arm follows. In v1 the drawn box was ignored and the numbers worked; by v6 the numbers were ignored and the box half-worked.</p></li>
+  <li><b>The label is the lesson.</b><p>v7's corrections mostly backed away from the stalk, and the policy learned hesitation. Decide what the right action from a state is before recording corrections.</p></li>
+  <li><b>Unit tests of parts don't predict the system.</b><p>The new jaw passed 9 of 9 cut-and-hold checks and lost the carry. Compare on identical layouts, one change at a time, with a held-out half.</p></li>
+  <li><b>Write the prediction and the pass mark down first.</b><p>It turned "below and flat" from a debate into a decision, and caught several of my own wrong readings.</p></li>
+  <li><b>100 scenes, paired, or it didn't happen.</b><p>20-scene tests misled me more than once. Re-runs move ±5; claim only what a paired test supports.</p></li>
+</ol>
+</section>
+
+<section id="next">
+<h2 id="next-steps"><span class="num">10</span>What comes next</h2>
+<p>In simulation, v8 continues as planned: read out step 1 against v7 on both lists, record the full slide-in DAgger round, run the cool-down, and only then decide on a camera nearer the crate. The target is 140 of 200 over both lists, compared scene by scene. Beyond v8, the literature points at giving the policy an explicit end-pose or cut-point prediction to learn <a class="cite" href="#r-epact">[25]</a>, at a classification head for the jaw so the close is a clean decision rather than a blurred average <a class="cite" href="#r-yi">[46]</a>, and at closing the loop near the stalk with the claw camera.</p>
+<p>The bigger step is the real arm. Before any printing: bench-test real stalks for friction, breakaway torque and the force a cut needs, because the simulation's grip numbers are estimates. Then build the test rig, calibrate the cameras, put the real detector in the loop, and record 20–50 real demonstrations to mix with the simulated ones. Only then will the numbers in this paper start to mean something for a greenhouse.</p>
+</section>
+
+<section id="refs">
+<h2 id="references"><span class="num">11</span>References</h2>
+<p class="small">Each entry was checked against its primary page (arXiv abstract page, publisher page, repository or patent record) on 2 December 2026. Venues are given only where that page states them. Entries marked <span class="pill mid">unverified</span> could not be checked.</p>
+<ol class="refs">
+  <li id="r-act">T. Z. Zhao, V. Kumar, S. Levine, C. Finn. <i>Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware.</i> arXiv:2304.13705, 2023. <a href="https://arxiv.org/abs/2304.13705">arxiv.org/abs/2304.13705</a></li>
+  <li id="r-lerobot">Hugging Face. <i>LeRobot: Making AI for Robotics more accessible with end-to-end learning</i> (software). <a href="https://github.com/huggingface/lerobot">github.com/huggingface/lerobot</a></li>
+  <li id="r-smolvla">M. Shukor, D. Aubakirova, F. Capuano, et al. <i>SmolVLA: A Vision-Language-Action Model for Affordable and Efficient Robotics.</i> arXiv:2506.01844, 2025. <a href="https://arxiv.org/abs/2506.01844">arxiv.org/abs/2506.01844</a></li>
+  <li id="r-kat">N. Di Palo, E. Johns. <i>Keypoint Action Tokens Enable In-Context Imitation Learning in Robotics.</i> RSS 2024. arXiv:2403.19578. <a href="https://arxiv.org/abs/2403.19578">arxiv.org/abs/2403.19578</a></li>
+  <li id="r-harvestpoint">H. Hu, W. Li, Y. Huang, et al. <i>HarvestPoint-ACT: Explicit Target Selection and Harvest-Point Conditioning for Robotic Fruit Harvesting under Occlusion.</i> arXiv:2608.18446, 2026. <a href="https://arxiv.org/abs/2608.18446">arxiv.org/abs/2608.18446</a></li>
+  <li id="r-mpinets">A. Fishman, A. Murali, C. Eppner, et al. <i>Motion Policy Networks.</i> CoRL 2022. arXiv:2210.12209. <a href="https://arxiv.org/abs/2210.12209">arxiv.org/abs/2210.12209</a></li>
+  <li id="r-dagger">S. Ross, G. J. Gordon, J. A. Bagnell. <i>A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning.</i> AISTATS 2011. arXiv:1011.0686 (2010). <a href="https://arxiv.org/abs/1011.0686">arxiv.org/abs/1011.0686</a></li>
+  <li id="r-dart">M. Laskey, J. Lee, R. Fox, et al. <i>DART: Noise Injection for Robust Imitation Learning.</i> CoRL 2017. arXiv:1703.09327. <a href="https://arxiv.org/abs/1703.09327">arxiv.org/abs/1703.09327</a></li>
+  <li id="r-johns">E. Johns. <i>Coarse-to-Fine Imitation Learning: Robot Manipulation from a Single Demonstration.</i> ICRA 2021. arXiv:2105.06411. <a href="https://arxiv.org/abs/2105.06411">arxiv.org/abs/2105.06411</a></li>
+  <li id="r-sdd">H. Ha, P. Florence, S. Song. <i>Scaling Up and Distilling Down: Language-Guided Robot Skill Acquisition.</i> arXiv:2307.14535, 2023. <a href="https://arxiv.org/abs/2307.14535">arxiv.org/abs/2307.14535</a></li>
+  <li id="r-neuralmp">M. Dalal, J. Yang, R. Mendonca, et al. <i>Neural MP: A Generalist Neural Motion Planner.</i> arXiv:2409.05864, 2024. <a href="https://arxiv.org/abs/2409.05864">arxiv.org/abs/2409.05864</a></li>
+  <li id="r-mimicgen">A. Mandlekar, S. Nasiriany, B. Wen, et al. <i>MimicGen: A Data Generation System for Scalable Robot Learning using Human Demonstrations.</i> CoRL 2023. arXiv:2310.17596. <a href="https://arxiv.org/abs/2310.17596">arxiv.org/abs/2310.17596</a></li>
+  <li id="r-belkhale">S. Belkhale, Y. Cui, D. Sadigh. <i>Data Quality in Imitation Learning.</i> arXiv:2306.02437, 2023. <a href="https://arxiv.org/abs/2306.02437">arxiv.org/abs/2306.02437</a></li>
+  <li id="r-lin">F. Lin, Y. Hu, P. Sheng, et al. <i>Data Scaling Laws in Imitation Learning for Robotic Manipulation.</i> arXiv:2410.18647, 2024. <a href="https://arxiv.org/abs/2410.18647">arxiv.org/abs/2410.18647</a></li>
+  <li id="r-lbc">D. Chen, B. Zhou, V. Koltun, et al. <i>Learning by Cheating.</i> CoRL 2019. arXiv:1912.12294. <a href="https://arxiv.org/abs/1912.12294">arxiv.org/abs/1912.12294</a></li>
+  <li id="r-hgdagger">M. Kelly, C. Sidrane, K. Driggs-Campbell, et al. <i>HG-DAgger: Interactive Imitation Learning with Human Experts.</i> arXiv:1810.02890, 2018. <a href="https://arxiv.org/abs/1810.02890">arxiv.org/abs/1810.02890</a></li>
+  <li id="r-robomimic">A. Mandlekar, D. Xu, J. Wong, et al. <i>What Matters in Learning from Offline Human Demonstrations for Robot Manipulation.</i> CoRL 2021. arXiv:2108.03298. <a href="https://arxiv.org/abs/2108.03298">arxiv.org/abs/2108.03298</a></li>
+  <li id="r-dp">C. Chi, Z. Xu, S. Feng, et al. <i>Diffusion Policy: Visuomotor Policy Learning via Action Diffusion.</i> Extended journal version of the RSS 2023 paper. arXiv:2303.04137. <a href="https://arxiv.org/abs/2303.04137">arxiv.org/abs/2303.04137</a></li>
+  <li id="r-bid">Y. Liu, J. I. Hamid, A. Xie, et al. <i>Bidirectional Decoding: Improving Action Chunking via Guided Test-Time Sampling.</i> arXiv:2408.17355, 2024. <a href="https://arxiv.org/abs/2408.17355">arxiv.org/abs/2408.17355</a></li>
+  <li id="r-rtc">K. Black, M. Y. Galliker, S. Levine. <i>Real-Time Execution of Action Chunking Flow Policies.</i> NeurIPS 2025. arXiv:2506.07339. <a href="https://arxiv.org/abs/2506.07339">arxiv.org/abs/2506.07339</a></li>
+  <li id="r-kang">B. Kang. <i>The Latent That Never Was: A Forensic Re-run of the CVAE Ablation in Action Chunking Transformers.</i> arXiv:2609.16745, 2026. <a href="https://arxiv.org/abs/2609.16745">arxiv.org/abs/2609.16745</a></li>
+  <li id="r-sun">Z. Sun, M. Simchowitz, S. Song. <i>Beyond Validation Loss: Coverage and Reliability Dynamics in Robot Policy Pretraining.</i> arXiv:2611.01565, 2026. <a href="https://arxiv.org/abs/2611.01565">arxiv.org/abs/2611.01565</a></li>
+  <li id="r-cowling">S. Cowling. <i>Does Validation Loss Predict Real-Robot Success? Evidence from Four Imitation-Learning Policies on a Low-Cost Arm.</i> arXiv:2611.00283, 2026. <a href="https://arxiv.org/abs/2611.00283">arxiv.org/abs/2611.00283</a></li>
+  <li id="r-kress">H. Kress-Gazit, K. Hashimoto, N. Kuppuswamy, et al. <i>Robot Learning as an Empirical Science: Best Practices for Policy Evaluation.</i> arXiv:2409.09491, 2024. <a href="https://arxiv.org/abs/2409.09491">arxiv.org/abs/2409.09491</a></li>
+  <li id="r-epact">Z. Fei, W. Lu, L. Hou, et al. <i>Learning to Pick: A Visuomotor Policy for Clustered Strawberry Picking.</i> arXiv:2509.14530, 2025. <a href="https://arxiv.org/abs/2509.14530">arxiv.org/abs/2509.14530</a></li>
+  <li id="r-pepper">C. H. Kim, A. Silwal, G. Kantor. <i>Autonomous Robotic Pepper Harvesting: Imitation Learning in Unstructured Agricultural Environments.</i> arXiv:2411.09929, 2024. <a href="https://arxiv.org/abs/2411.09929">arxiv.org/abs/2411.09929</a></li>
+  <li id="r-hamster">Y. Li, Y. Deng, J. Zhang, et al. <i>HAMSTER: Hierarchical Action Models For Open-World Robot Manipulation.</i> arXiv:2502.05485, 2025. <a href="https://arxiv.org/abs/2502.05485">arxiv.org/abs/2502.05485</a></li>
+  <li id="r-transporter">A. Zeng, P. Florence, J. Tompson, et al. <i>Transporter Networks: Rearranging the Visual World for Robotic Manipulation.</i> arXiv:2010.14406, 2020. <a href="https://arxiv.org/abs/2010.14406">arxiv.org/abs/2010.14406</a></li>
+  <li id="r-openvla">M. J. Kim, K. Pertsch, S. Karamcheti, et al. <i>OpenVLA: An Open-Source Vision-Language-Action Model.</i> arXiv:2406.09246, 2024. <a href="https://arxiv.org/abs/2406.09246">arxiv.org/abs/2406.09246</a></li>
+  <li id="r-dreammachines">Dream Machines. <i>Empirical results fine-tuning π0.5 on a real manufacturing task</i> (blog), September 2026. <a href="https://dream-machines.eu/blog/pi05-fine-tuning">dream-machines.eu/blog/pi05-fine-tuning</a></li>
+  <li id="r-resip">L. Ankile, A. Simeonov, I. Shenfeld, et al. <i>From Imitation to Refinement — Residual RL for Precise Assembly.</i> arXiv:2407.16677, 2024. <a href="https://arxiv.org/abs/2407.16677">arxiv.org/abs/2407.16677</a></li>
+  <li id="r-resfit">L. Ankile, Z. Jiang, R. Duan, et al. <i>Residual Off-Policy RL for Finetuning Behavior Cloning Policies.</i> arXiv:2509.19301, 2025. <a href="https://arxiv.org/abs/2509.19301">arxiv.org/abs/2509.19301</a></li>
+  <li id="r-rlt">C. Xu, J. T. Springenberg, M. Equi, et al. <i>RL Token: Bootstrapping Online RL with Vision-Language-Action Models.</i> arXiv:2604.23073, 2026. <a href="https://arxiv.org/abs/2604.23073">arxiv.org/abs/2604.23073</a></li>
+  <li id="r-hilserl">J. Luo, C. Xu, J. Wu, et al. <i>Precise and Dexterous Robotic Manipulation via Human-in-the-Loop Reinforcement Learning.</i> arXiv:2410.21845, 2024. <a href="https://arxiv.org/abs/2410.21845">arxiv.org/abs/2410.21845</a></li>
+  <li id="r-kondo2010">N. Kondo, K. Yata, M. Iida, et al. <i>Development of an End-Effector for a Tomato Cluster Harvesting Robot.</i> Engineering in Agriculture, Environment and Food 3(1):20–24, 2010. <a href="https://www.jstage.jst.go.jp/article/eaef/3/1/3_1_20/_article/-char/en">J-STAGE</a></li>
+  <li id="r-kondo2009">N. Kondo, K. Tanihara, T. Shiigi, et al. <i>Path Planning of Tomato Cluster Harvesting Robot for Realizing Low Vibration and Speedy Transportation.</i> Engineering in Agriculture, Environment and Food 2(3):108–115, 2009. <a href="https://www.jstage.jst.go.jp/article/eaef/2/3/2_3_108/_article/-char/en">J-STAGE</a></li>
+  <li id="r-ahppebot">X. Li, N. Ma, Y. Han, et al. <i>AHPPEBot: Autonomous Robot for Tomato Harvesting based on Phenotyping and Pose Estimation.</i> ICRA 2024. arXiv:2405.06959. <a href="https://arxiv.org/abs/2405.06959">arxiv.org/abs/2405.06959</a></li>
+  <li id="r-denso">Denso Corp. <i>End-effector for crop harvesting and crop harvesting system.</i> Patent NL2026342B9, published 2022. <a href="https://patents.google.com/patent/NL2026342B9/en">Google Patents</a></li>
+  <li id="r-kok">W. R. Kok. <i>Specialised Hook Gripper For Robotic Grasping of Vine Tomato Trusses.</i> MSc thesis, TU Delft, 2024. <a href="https://repository.tudelft.nl/record/uuid:d81da13c-650f-4b86-be9c-d579cdba7558">TU Delft repository</a></li>
+  <li id="r-dehaan">T. de Haan, P. Kulkarni, R. Babuska. <i>Geometry-Based Grasping of Vine Tomatoes.</i> arXiv:2103.01272, 2021. <a href="https://arxiv.org/abs/2103.01272">arxiv.org/abs/2103.01272</a></li>
+  <li id="r-costanzo">M. Costanzo, S. Stelter, C. Natale, et al. <i>Manipulation Planning and Control for Shelf Replenishment.</i> IEEE RA-L. arXiv:1912.11018 (2019). <a href="https://arxiv.org/abs/1912.11018">arxiv.org/abs/1912.11018</a></li>
+  <li id="r-waltersson">G. A. Waltersson, Y. Karayiannidis. <i>Perception, Control and Hardware for In-Hand Slip-Aware Object Manipulation with Parallel Grippers.</i> arXiv:2410.19660, 2024. <a href="https://arxiv.org/abs/2410.19660">arxiv.org/abs/2410.19660</a></li>
+  <li id="r-mujoco">MuJoCo documentation. <i>Modeling: Tips and tricks, Preventing slip.</i> <a href="https://mujoco.readthedocs.io/en/latest/modeling.html">mujoco.readthedocs.io</a></li>
+  <li id="r-xie">H. Xie, D. Kong, J. Shan, F. Xu. <i>Study the Parametric Effect of Pulling Pattern on Cherry Tomato Harvesting Using RSM-BBD Techniques.</i> Agriculture 11(9):815, 2021. <a href="https://www.mdpi.com/2077-0472/11/9/815">MDPI</a></li>
+  <li id="r-singh">R. Singh, M. Kaur, Y. Adamu, et al. <i>Force Sensor-Based Picking Pattern Analysis and Two-Jaw Gripper Design for Cherry Tomato Robotic Harvesting in Greenhouse.</i> arXiv:2610.18160, 2026. <a href="https://arxiv.org/abs/2610.18160">arxiv.org/abs/2610.18160</a></li>
+  <li id="r-yi">Z. Yi, S. Dasgupta, X. Zhang, et al. <i>When Do Discrete Actions Make Good Continuous Controllers?</i> arXiv:2610.20429, 2026. <a href="https://arxiv.org/abs/2610.20429">arxiv.org/abs/2610.20429</a></li>
+  <li id="r-rai">N. Rai, W. S. Lee, H. Leon, et al. <i>Pedicel-Targeted Strawberry Harvesting via Imitation Learning on a Low-Cost Teleoperated Robotic Arm.</i> IROS 2026 workshop. arXiv:2610.22765. <a href="https://arxiv.org/abs/2610.22765">arxiv.org/abs/2610.22765</a></li>
+  <li id="r-aviadarn">aviadarn. <i>so101-lerobot: SO-101 pick-and-place with LeRobot + ACT, scripted MuJoCo expert</i> (community repository). <a href="https://github.com/aviadarn/so101-lerobot">github.com/aviadarn/so101-lerobot</a></li>
+  <li id="r-sockbot">walnut sensei (W. Shi). SO-101 sock-picking robot video series, parts 1–5, YouTube, 2026; code at github.com/WeikeShi0730/lerobot_on_track. <span class="unverified">unverified</span></li>
+</ol>
+</section>
+
+<section id="appendix">
+<h2 id="glossary"><span class="num">A</span>Glossary</h2>
+<dl class="gloss">
+  <dt>Truss</dt><dd>A branch of tomatoes on one stalk. The stalk from the main stem to the first fruit is the peduncle; it is what gets cut.</dd>
+  <dt>Teacher</dt><dd>A scripted program that knows the true scene and drives the simulated arm. It records demonstrations and, in DAgger, labels the states the policy reaches.</dd>
+  <dt>Policy</dt><dd>The learned network: pictures and joint angles in, joint targets out.</dd>
+  <dt>ACT</dt><dd>Action Chunking with Transformers: a policy that predicts a chunk of the next 100 joint targets at once.</dd>
+  <dt>Chunk</dt><dd>The block of future commands one prediction gives; here 100 commands, 3.3 s.</dd>
+  <dt>Cue</dt><dd>How the policy is told which truss: six numbers (box and cut point in the image) plus the same box drawn into the picture.</dd>
+  <dt>DART noise</dt><dd>Random offsets added to the command the arm executes while the recorded label stays the teacher's clean command, so the data shows recoveries.</dd>
+  <dt>DAgger</dt><dd>Let the policy drive, have the teacher label or take over, add those episodes, retrain.</dd>
+  <dt>Hybrid</dt><dd>A test where the policy drives and the teacher takes over near the end; it measures both together.</dd>
+  <dt>Held-out scenes</dt><dd>Scenes from seeds no policy trained on. <code>heldout_v5</code> is the main list; <code>heldout_v5b</code> and <code>heldout_v7</code> are fresh lists used once.</dd>
+  <dt>Success</dt><dd>Since 29 Nov: the right truss cut, part of it in the crate, no wrong truss cut, no fruit knocked off. Before: every fruit in the crate.</dd>
+  <dt>Checkpoint</dt><dd>The network's weights saved at a training step, e.g. "20k" = after 20,000 updates.</dd>
+  <dt>Batch</dt><dd>How many samples each training update averages over. Larger batches allowed a higher learning rate and many more passes over the data per hour.</dd>
+  <dt>Dropout</dt><dd>Switching off a random share of a network's inner signals during training, to discourage memorising.</dd>
+  <dt>Sign test</dt><dd>A paired test on the scenes only one of two policies solved; p is the chance of a split at least that lopsided if the two were equally good.</dd>
+</dl>
+</section>
+
+<!--/SECTIONS-->
+
+<footer class="end">
+  Working draft. Simulation results only; nothing here has been tested on the real arm yet.
+</footer>
+
+</main>
+</div>
+
+<script>
+// Contents list + scroll position marker. The paper reads fine without it.
+(function () {
+  var toc = document.getElementById('toc');
+  if (!toc) return;
+  var heads = document.querySelectorAll('main h2[id], main h3[id]');
+  var links = [];
+  heads.forEach(function (h) {
+    if (h.closest('.abstract')) return;
+    var li = document.createElement('li');
+    li.className = h.tagName === 'H3' ? 'l3' : 'l2';
+    var a = document.createElement('a');
+    a.href = '#' + h.id;
+    var num = h.querySelector('.num');
+    var text = h.cloneNode(true);
+    text.querySelectorAll('.num, .anchor').forEach(function (n) { n.remove(); });
+    a.innerHTML = (num ? '<span class="n">' + num.textContent + '</span>' : '') + text.textContent.trim();
+    li.appendChild(a);
+    toc.appendChild(li);
+    links.push({ h: h, a: a });
+  });
+  if (!('IntersectionObserver' in window) || !links.length) return;
+  var current = null;
+  function mark() {
+    var y = window.scrollY + 120, best = links[0];
+    for (var i = 0; i < links.length; i++) { if (links[i].h.offsetTop <= y) best = links[i]; }
+    if (best !== current) {
+      if (current) current.a.classList.remove('active');
+      best.a.classList.add('active');
+      current = best;
+      var nav = best.a.closest('nav');
+      if (nav) {
+        var top = best.a.offsetTop, h = nav.clientHeight;
+        if (top < nav.scrollTop + 60 || top > nav.scrollTop + h - 80) nav.scrollTop = top - h / 2;
+      }
+    }
+  }
+  window.addEventListener('scroll', mark, { passive: true });
+  mark();
+})();
+</script>
+</body>
+</html>
