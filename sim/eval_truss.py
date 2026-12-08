@@ -547,22 +547,23 @@ def main():
                          "is over the crate (the teacher lowers and releases: the release spot vs the carry)")
     ap.add_argument("--img-scale", type=float, default=None,
                     help="downsampling (K7 2026-11-30: 'lets test the downsampling ... on the laptop first'): every "
-                         "picture the policy plans from, after the dataset's encoding, is shrunk by this factor "
-                         "(cv2 INTER_AREA) and encoded again at that size with the same STORE settings, which is what a "
-                         "downsampled dataset stores (scripts/downsample_dataset.py does the same to recorded videos). "
-                         "A policy trained at full size gets it scaled back up (INTER_LINEAR): how much it uses detail "
-                         "finer than that; a policy trained small gets the small picture itself")
+                         "picture the policy plans from, after the dataset's encoding, is shrunk by this factor (cv2 "
+                         "INTER_AREA) and encoded again at that size with the same STORE settings, which is what a "
+                         "downsampled dataset stores (scripts/downsample_dataset.py does the same to recorded "
+                         "videos). A policy trained at full size gets it scaled back up (INTER_LINEAR): how much it "
+                         "uses detail finer than that; a policy trained small gets the small picture itself")
     ap.add_argument("--pre-close-mm", type=float, default=None,
                     help="--trigger failing (v7 DAgger, K7 2026-11-29: 'first the policy fails ... then the teacher "
                          "steps in'): also take over when the policy starts to close (PRE_CLOSE_CMD) with the stalk "
                          "more than this many mm short in the jaw (off_grip z), before the truss is lost at the cut: "
                          "the teacher's nearest leg (resync), jaw open; with --teacher-lineup it lines up, then closes")
     ap.add_argument("--slide-on-mm", type=float, default=None,
-                    help="--trigger failing, before the cut: when the gate fires with the stalk within this many mm of "
-                         "the jaw's cut point and the arm clear (no contact with the target, free in the planning copy), "
-                         "the teacher slides on from there (jaw open, lines up, closes) instead of TrussTeacher.rejoin's "
-                         "back-out to the standoff. DAgger trial 2026-11-29: half the stuck hand-overs were an open jaw "
-                         "hovering 2-3 cm short, a normal approach picture whose label elsewhere is 'go in'")
+                    help="--trigger failing, before the cut: when the gate fires with the stalk within this many mm "
+                         "of the jaw's cut point and the arm clear (no contact with the target, free in the planning "
+                         "copy), the teacher slides on from there (jaw open, lines up, closes) instead of "
+                         "TrussTeacher.rejoin's back-out to the standoff. DAgger trial 2026-11-29: half the stuck "
+                         "hand-overs were an open jaw hovering 2-3 cm short, a normal approach picture whose label "
+                         "elsewhere is 'go in'")
     # v8 DAgger round (K7 2026-12-02: "record the dagger round"; report "Where v7 fails and the v8 plan", item 2)
     ap.add_argument("--wait-mm", type=float, default=None,
                     help="--trigger failing: also take over when the jaw's cut point stays within this many mm of the "
@@ -639,6 +640,12 @@ def main():
     ap.add_argument("--log-dir", type=pathlib.Path, default=None,
                     help="where the result .jsonl goes (default ../outputs/eval; diagnostics belong elsewhere, "
                          "scripts/checkpoint_table.py reads every log in ../outputs/eval)")
+    ap.add_argument("--first-plan-steps", type=int, default=None, metavar="K",
+                    help="diagnostic (v9 stage A, 2026-12-08): a scene's FIRST plan plays only K of its actions, then "
+                         "the policy plans again every n_action_steps as usual, so every later plan boundary falls "
+                         "n_action_steps - K frames earlier along the approach. 0 = a draw per scene from 10, 20, ... "
+                         "90 (seeded by the scene's seed; the row's first_plan_steps). Does success depend on where "
+                         "the plan boundaries fall? Only with ACT's own select_action (no plan_exec, no ensembling)")
     ap.add_argument("--cue-shift", type=float, nargs=2, default=None, metavar=("DU", "DV"),
                     help="diagnostic: move the target cue this many base-camera pixels (what the policy is told, "
                          "not the truss): does the arm follow the cue?")
@@ -710,6 +717,10 @@ def main():
         sys.exit("--inference-delay / --refine-aim play ACT's chunks; --ensemble plans every frame instead")
     if a.refine_aim is not None and a.inference_delay:
         sys.exit("--refine-aim with --inference-delay is not defined (plan_exec.py)")
+    if a.first_plan_steps is not None and (a.inference_delay is not None or a.refine_aim is not None
+                                           or a.ensemble is not None or a.hybrid or a.finisher is not None):
+        sys.exit("--first-plan-steps cuts ACT's own queue: not with --inference-delay / --refine-aim / --ensemble / "
+                 "--hybrid / --finisher")
     seeds = None
     if a.seeds_from is not None:
         rows = [json.loads(ln) for ln in a.seeds_from.expanduser().read_text().splitlines() if ln.strip()]
@@ -820,6 +831,8 @@ def main():
               f"numbers: {fin_env}; n_action_steps {getattr(fcfg, 'n_action_steps', None)}, temporal ensembling "
               f"{getattr(fcfg, 'temporal_ensemble_coeff', None)}", flush=True)
 
+    first_plan = {"k": None}              # --first-plan-steps: actions the scene's first plan still has to be cut to
+
     def act_of(pol, pre_, post_, wants, obs, env, ex_=None, cut=False):
         """One action of a trained policy (the approach policy, or the finisher) for this observation. ex_: the
         approach policy's plan_exec.Executor (--inference-delay / --refine-aim) plays the chunks instead of ACT's own
@@ -830,7 +843,15 @@ def main():
         with torch.inference_mode():
             x = prepare_observation_for_inference(frame, device, gt.TASK, robot.name)
             if ex_ is None:
-                return make_robot_action(post_(pol.select_action(pre_(x))), features)
+                act = pol.select_action(pre_(x))
+                if first_plan["k"] is not None and pol is policy:
+                    # --first-plan-steps: select_action has just planned (the queue was empty at the scene's start)
+                    # and taken action 1; keep K - 1 more, drop the plan's later actions (deque.pop = newest end)
+                    q = pol._action_queue
+                    while len(q) > first_plan["k"] - 1:
+                        q.pop()
+                    first_plan["k"] = None
+                return make_robot_action(post_(act), features)
             act = ex_.select_action(pre_(x), cut=cut)
             if act is not None:
                 return make_robot_action(post_(act), features)
@@ -1005,6 +1026,10 @@ def main():
             policy.reset()
             if ex is not None:
                 ex.reset()
+            fp_k = None                               # --first-plan-steps: this scene's K (0 = drawn from its seed)
+            if a.first_plan_steps is not None:
+                fp_k = a.first_plan_steps or int(np.random.default_rng([seed, 0xF1A5]).choice(np.arange(10, 100, 10)))
+                first_plan["k"] = fp_k
             T, handed, t_hand, mm_hand, leg_hand, replan_why = None, None, None, None, None, None
             if a.hybrid:                               # the teacher's plan, from the start frame as in the recordings
                 try:
@@ -1319,6 +1344,8 @@ def main():
                        env=[round(float(v), 4) for v in env], cut_xyz_mm=(p_cut * 1000).round(1).tolist(),
                        n_fruit=t_info["n"], cut_how=cc.how, held_05s=cc.held, clean_cut=cc.clean,
                        cmd_clipped=n_clip)
+            if fp_k is not None:
+                rec["first_plan_steps"] = fp_k
             if a.cue_shift is not None or a.img_shift:
                 rec.update(cue_shift=a.cue_shift, cue_shift_what=a.cue_shift_what, img_shift=a.img_shift)
             if a.img_scale:

@@ -6,11 +6,66 @@
 > `.../models/<name>` by `sim/colab_hub_to_drive.ipynb`, every file checked read back from Drive against the Hub's own
 > size + sha256 / git sha1 (`hf_backup_2026-11-30/REPORT.json`: all 17 pass), then deleted from the Hub. Dataset v7
 > and new checkpoints go to Drive. The names and the tables below stay as the record; "on the Hub" now means that
-> Drive folder. Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
+> Drive copy (⚠️ moved on 2026-12-03, see the table just below: `.../Datasets/<name>` and `.../Policies/<run>/`). Evals still work offline: they read `~/.cache/huggingface/lerobot/krish5831/<name>/meta` first.
 
-> **Drive folders since 2026-11-30 ~22:00** (K7: "organize my google drive properly ... easy to navigate"): the
-> robotics data sits in `MyDrive/01 Robotics data (Vinea)/`: `hf_backup_2026-11-30` (datasets + models),
-> `blush_training` (Colab checkpoints), `blush_sim_states`, `laptop_backup_2026-11-29`. The notebooks use these paths.
+> **Drive folders since 2026-12-03 18:32** (K7: "unpack those folders and put the files in actual proper folders
+> where it is easy to navigate"): `MyDrive/01 Robotics data (Vinea)/` is sorted by what things are, no longer by
+> backup day. The notebooks use these paths.
+>
+> | Folder | What is in it |
+> |---|---|
+> | `Datasets/<name>` | one folder per dataset. Plain names are the unpacked datasets of the Hub copy above, each with its `<name>.record.json` beside it. Names with `(... tars)` hold tar archives: `blush_sim_teacher_v7_new_episodes (640x480 tars)` (the 600 full-size v7 episodes, ⚠️ their only copy), `blush_sim_teacher_v7_s5 (320x240 tar pieces)` (v7 as trained on, 15 pieces + sha256), `blush_sim_teacher_v7_dagger_trials (tar)`, and since 2026-12-03 evening the two v8 DAgger rounds, 640x480, each with its `MANIFEST.txt` (bytes + sha256, and which episodes to leave out): `blush_sim_teacher_v8_dagger (take 1, not used, tars)` (300 rescues in 12 parts + the two trials, 16 files; the teacher took over the old way, in no training) and `blush_sim_teacher_v8_straight (take 2, in v8, tars)` (336 rescues in 12 parts, 14 files; the 313 plain slide-ins are in `act_teacher_v8s5b64`'s data). ⚠️ The 320x240 copies and the merged v8 training set are not on Drive: they are made again from these parts and `v7_s5` (the take-2 MANIFEST says how) |
+> | `Policies/<module>_<run>/` | one folder per training run: the laptop's run folder as a tar, and for `blush_act_teacher_v5b64` / `_v6b64` also the Hub model copy (`blush_sim_act_*`) and, for v5b64, the Colab checkpoints and logs in `colab_run/` |
+> | `Sim states/` | the simulator states of the recorded episodes, as tars (2026-11-28 and 2026-12-01) |
+> | `Logs and outputs/` | the laptop's `outputs/` and log folders of 2026-12-01, as tars |
+> | `Code and notebooks/` | a snapshot of this repo (dev dc04783) and the Colab notebooks of that day |
+> | `Checksums/<old backup folder>/` | the file lists of the old backup folders (`REPORT.json`, `MANIFEST.txt`: bytes + sha256; the file names in them did not change), and `drive_reorg_2026-12-03/` with the full list before and after the move |
+>
+> `README.txt` in that folder holds the old path of everything. Moves only (`sim/colab_drive_reorg.ipynb`): nothing was
+> unpacked, copied or deleted, every file kept its Drive id (2,701 files checked by id and size; the 45 moved items
+> checked a second time on the Drive page). Old names, for older notes: `hf_backup_2026-11-30/datasets` → `Datasets`,
+> `hf_backup_2026-11-30/models` + `blush_training` + the run tars of `laptop_backup_2026-11-29` / `_2026-12-01` →
+> `Policies`, `blush_sim_states` → `Sim states`, `My Drive/v7_new_episodes_2026-11-30` →
+> `Datasets/blush_sim_teacher_v7_new_episodes (640x480 tars)`.
+
+> **2026-12-04: the Hub is in use again, for the length of one run** (K7's answer that morning: "Hugging Face
+> pass-through"). The v8 training on Colab's free T4 (`act_teacher_v8s5b64_t4`, `sim/colab_train_act_v8.ipynb`) reads
+> its data from the Hub and saves its checkpoints there, so a stopped session can be restarted without a Drive
+> pop-up. Four private repos, all to be copied to Drive and deleted again when the run is over (K7 is asked first):
+>
+> | Repo | What |
+> |---|---|
+> | dataset `krish5831/blush_sim_teacher_v8_s5` | the merged v8 training set at 320x240: 2,334 episodes, 1,085,902 frames, 228 files, 35.1 GB. Uploaded from the laptop 09:13-11:26, checked file by file (`hub_datasets.py upload`: "ALL VERIFIED"). ⚠️ Until the copy to Drive, the laptop and the Hub hold its only two copies (copied and checked 2026-12-06, below) |
+> | dataset `krish5831/blush_sim_teacher_v8s5_straight_p00` | one small part (28 rescues, 0.3 GB), only for the T4 speed check (`sim/scripts/colab_speedtest.py`) |
+> | model `krish5831/blush_sim_act_v8s5b64_t4` | the run's checkpoints (one every 2,500 updates at first, every 1,000 from 3,000 on, each with its training state) |
+> | model `krish5831/blush_sim_act_v8s5b64_t4_aux` | the smoke test's two checkpoints and the training logs (pushed every 5 min while they change) |
+>
+> **2026-12-06: run over, the Hub is empty again.** The run reached 50,000 updates (Colab to 4,000, then Kaggle's free
+> GPU). `sim/colab_v8t4_hub_to_drive.ipynb` copied the four repos to Drive and checked every file read back from
+> Drive against the Hub's record: **ALL 4 REPOS PASS** (230 + 12 + 548 + 35 files, 67.5 GB; report
+> `Checksums/REPORT_v8t4_2026-12-06.json`). Then, on K7's "Yes, delete all 4", the four repos were deleted from the Hub
+> (15:20); the account holds no repo. Where the copies are now (under `MyDrive/01 Robotics data (Vinea)/`):
+>
+> | Was on the Hub | Drive folder (each with `<name>.record.json` beside it) |
+> |---|---|
+> | dataset `blush_sim_teacher_v8_s5` | `Datasets/blush_sim_teacher_v8_s5` (and still on the laptop, 33 GB) |
+> | dataset `blush_sim_teacher_v8s5_straight_p00` | `Datasets/blush_sim_teacher_v8s5_straight_p00` (and on the laptop) |
+> | model `blush_sim_act_v8s5b64_t4` | `Policies/blush_act_teacher_v8s5b64_t4/blush_sim_act_v8s5b64_t4` (the laptop keeps the weights of every 5k checkpoint in `outputs/train/act_teacher_v8s5b64_t4/`) |
+> | model `blush_sim_act_v8s5b64_t4_aux` | `Policies/blush_act_teacher_v8s5b64_t4/blush_sim_act_v8s5b64_t4_aux` |
+>
+> **Laptop clean-up the same day** (K7: "free up space on my laptop for things which are already backed up to
+> drive"; each group confirmed by K7 before deleting; 66 GB freed). Deleted from the laptop:
+> - `~/Desktop/v8_dagger_round_2026-12-03` and `~/Desktop/v8_dagger_straight_2026-12-03` (the 30 tar/manifest files
+>   K7 dragged to Drive on 12-03; names and sizes compared with the Drive page,
+>   `outputs/notes/2026-12-04_v8_colab/cleanup_drive_check.txt`).
+> - The 26 unpacked 640x480 recordings those tars were made from (`blush_sim_teacher_v8_dagger_p00-p11`, `_trial`,
+>   `_trial_nobackoff`, `blush_sim_teacher_v8_straight_p00-p11` in the lerobot cache; every file was in its tar with
+>   the same size). ⚠️ Drive now holds the only 640x480 copy of both v8 rounds.
+> - `blush_sim_teacher_v7_s5`'s `videos/` and `data/` (28.8 GB; on Drive as 15 tar pieces, and the same 1,998
+>   episodes are inside `blush_sim_teacher_v8_s5`). Its `meta/` stays on the laptop: the tests of v7 policies read it.
+>
+> Still on the laptop: `blush_sim_teacher_v8_s5` (33 GB) and the 320x240 parts `blush_sim_teacher_v8s5_*` (7.8 GB,
+> not on Drive).
 
 LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
 the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and

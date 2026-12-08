@@ -90,6 +90,24 @@ MAP = [
      "encoder stored them). Merged from 57 parts (merge_parts.py, 2026-11-28). One recorded episode (seed 10100475: "
      "the carried truss knocks the camera post) was taken out before the merge, without re-encoding "
      "(sim/scripts/v6_drop_episode.py). Which episode is which scene: B.L.U.S.H sim/seed_plan_v6/episodes.jsonl"),
+    # ⚠️ A PASS-THROUGH, not a home (K7 2026-12-04, asked: the Hub for the length of the free-T4 Colab run, so a
+    # stopped session can be restarted without the Drive pop-up; emptied again afterwards, the set then lives on Drive).
+    ("blush_sim_teacher_v8_s5", "blush_sim_teacher_v8_s5",
+     "B.L.U.S.H: dataset v8 at 320x240, 2334 episodes, 1085902 frames, three cameras (high, low, claw), 30 fps. "
+     "It is blush_sim_teacher_v7_s5 (1998 episodes, the same episode numbers) plus the 336 kept rescues of the "
+     "second v8 DAgger take (straight takeover, recorded 2026-12-03 at 640x480, shrunk to 320x240). Merged "
+     "2026-12-03 (outputs/notes/2026-12-03_v8_dagger_straight/merge_v8.py); gate file meta/picture_gate.jsonl "
+     "(14004 frames read back on the laptop, 0 differ). The v8 trainings leave out 234 episodes "
+     "(--dataset.exclude_episodes: v7's 211 back-off rescues and 23 of the new ones that are not plain slide-ins, "
+     "sim/v8_exclude_episodes.json) and so see 2100 episodes, 986609 frames"),
+    # ⚠️ A PASS-THROUGH again (K7 2026-12-06: "now try training the v7 to 50k steps ... do it on kaggle"): unpacked on
+    # Colab from its Drive backup (sim/colab_drive_to_hub_v7s5.ipynb) and uploaded with this script; off the Hub again
+    # after the run, once it is safe on Drive (it is: the backup it came from), K7 asked first.
+    ("blush_sim_teacher_v7_s5", "blush_sim_teacher_v7_s5",
+     "B.L.U.S.H: dataset v7 at 320x240, 1998 episodes, 957095 frames, three cameras (high, low, claw), 30 fps: the "
+     "set act_teacher_v7s5b64 trained on (its 20k checkpoint: 122 of 200 held-out scenes, the best so far). Gate "
+     "file meta/picture_gate.jsonl. Restored 2026-12-06 from its Drive backup (15 tar pieces of 2026-12-01, the "
+     "stream's sha256 checked) for a 50k-update run on Kaggle (act_teacher_v7s5b64_t4)"),
 ]
 
 # ⚠️ upload_large_folder's default is cpu_count - 2 workers (14 here): dataset v6's upload (51 GB, xet) grew to its

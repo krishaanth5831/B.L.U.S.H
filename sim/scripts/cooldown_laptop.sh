@@ -38,6 +38,15 @@ STEPS=$((UPDATES * ACCUM))
 DECAY=${DECAY:-$STEPS}               # scheduler steps until the rate is 0: one per loop step (see the header)
 SAVE=${SAVE:-$((1000 * ACCUM))}      # a checkpoint (live + EMA) every 1k updates
 LOGF=${LOGF:-200}
+# v9 stage A, step 3 (2026-12-08): two switches, both off by default so the 12-02 cool-down is unchanged.
+# WARMUP = scheduler (LOOP) steps of linear warm-up from ~0 to 3e-5 before the decay. A cool-down starts with an
+#   empty optimizer memory, and Adam's first updates then move every weight by about the full rate (its step is
+#   rate x sign(gradient) until the averages fill): the 12-02 run's first logged loss was 0.103 against 0.079 at
+#   the end of the run it continued. A short warm-up lets the averages fill while the steps are still tiny.
+# EMA_DECAY = a constant decay for the weight average (lerobot --ema.decay; one EMA step per UPDATE, lerobot_train.py
+#   L758): 0.999 averages over about the last 1,000 updates. Unset = lerobot's warm-up schedule (about the last 600
+#   updates after 5k).
+WARMUP=${WARMUP:-0}; EMA_DECAY=${EMA_DECAY:-}
 EXTRA=${EXTRA:-}; EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
@@ -52,9 +61,9 @@ systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 
     --policy.path=$FROM --policy.device=cuda --policy.push_to_hub=false \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
     --use_policy_training_preset=false --optimizer.type=adamw --optimizer.lr=3e-5 --optimizer.weight_decay=1e-4 \
-    --optimizer.grad_clip_norm=10 --scheduler.type=cosine_decay_with_warmup --scheduler.num_warmup_steps=0 \
-    --scheduler.num_decay_steps=$DECAY --scheduler.peak_lr=3e-5 --scheduler.decay_lr=0 --ema.enable=true \
+    --optimizer.grad_clip_norm=10 --scheduler.type=cosine_decay_with_warmup --scheduler.num_warmup_steps=$WARMUP \
+    --scheduler.num_decay_steps=$DECAY --scheduler.peak_lr=3e-5 --scheduler.decay_lr=0 --ema.enable=true${EMA_DECAY:+ --ema.decay=$EMA_DECAY} \
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=$LOGF --wandb.enable=false \
     --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
-echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate 3e-5 -> 0 over $DECAY scheduler steps, EMA on"
+echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate 3e-5 -> 0 over $DECAY scheduler steps (warm-up $WARMUP), EMA on${EMA_DECAY:+ (constant $EMA_DECAY)}"

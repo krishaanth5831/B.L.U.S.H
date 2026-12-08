@@ -58,7 +58,11 @@ fi
 #   EXTRA="--dataset.exclude_episodes=[...]" from sim/scripts/v7_backoff_rescues.py). WATCH=0: no test unit (dry runs).
 EXTRA=${EXTRA:-}; WATCH=${WATCH:-1}
 EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
-STEPS=$((UPDATES * ACCUM)); SAVE=$((5000 * ACCUM))   # a checkpoint every 5k updates, as v6b64
+STEPS=$((UPDATES * ACCUM))
+# A checkpoint every 5k updates, as v6b64. SAVE (LOOP steps) overrides it: the v9 stage A seed repeat (2026-12-08)
+# saves every 1k updates (SAVE=2000), because checkpoints 1k updates apart scored 69-128 of 200 on the Kaggle v7
+# run, so one checkpoint alone says little. A different seed goes in through EXTRA="--seed=N".
+SAVE=${SAVE:-$((5000 * ACCUM))}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"   # MuJoCo 4.0.1 (K7 2026-11-21)

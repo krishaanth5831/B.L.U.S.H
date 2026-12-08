@@ -1512,6 +1512,12 @@ Raw notes: `outputs/notes/2026-11-29_v7/` (PREDICTIONS.md, written before each r
 - **Storage moved to Drive (K7 2026-11-30):** the 17 Hub repos (~90 GB) copied to MyDrive/hf_backup_2026-11-30 by
   `sim/colab_hub_to_drive.ipynb` (run through Chrome), every file checked read back from Drive (ALL 17 REPOS PASS),
   then deleted from the Hub. v7 is built on Colab from the Drive copy of v6 + the 600 new episodes (tars + MANIFEST).
+- ⚠️ **Drive paths changed 2026-12-03** (K7: "put the files in actual proper folders"): in
+  `MyDrive/01 Robotics data (Vinea)/`, `hf_backup_2026-11-30/datasets` is now `Datasets`, the models, Colab
+  checkpoints and laptop run tars are in `Policies/<run>/`, `blush_sim_states` is `Sim states`, and
+  `My Drive/v7_new_episodes_2026-11-30` is `Datasets/blush_sim_teacher_v7_new_episodes (640x480 tars)`. The
+  table is in `harvest/datasets.md`; the old path of every item is in `README.txt` on Drive. Moves only
+  (`sim/colab_drive_reorg.ipynb`): 2,701 files checked by Drive id and size, none copied, unpacked or deleted.
 
 ## 34. Dataset v7 at 320x240 on the laptop, then every policy on one test (2026-11-30 to 12-01; owner: "we will try training on downsampled video and if it doesn't work then we will switch back to full size videos", "no no downsample v7 video", "I want all Evals over every policy that we still have from v1")
 
@@ -1772,6 +1778,61 @@ by scene against v7 20k (both / only it / only v7 / neither, exact sign test).
   - **The second take's first part (2026-12-03 11:34):** p00 with `--join-from-here straight` kept 28 of 59 played
     scenes (first take: 25 of 74); 34 takeovers, 33 then succeeded; 3 of the 28 are back-off rejoins (left out).
     Stored and read back: 168 frames, 0 differ, at 640x480 and 320x240.
+  - **The second take, whole (2026-12-03 10:35-16:46; `outputs/notes/2026-12-03_v8_dagger_straight`):** 12 parts x
+    28 kept = 336 rescues, 128,807 frames, from 778 played scenes (per part 49 to 87) and 446 takeovers (first
+    take: 300 from 874 scenes and 512 takeovers). `v6_check.py parts`: all 24
+    sets (640x480 and 320x240) gate PASS, 0 differ. By kind: 313 slide-ins, 22 back-off rejoins (20 to_standoff, 2
+    escape), 1 `resync(rejoin failed)`. From the parquet (`first_command.py`; frame 0 = the policy's state against
+    the teacher's first command, largest arm joint, norm units): slide-ins' first command median 0.62, 90th 0.8,
+    max 1.2, none at 2 or more (first take's 277: median 6.54, 90th 13.7, max 25.2, 99 % at 2 or more); largest
+    one-frame arm move in the first second median 0.71 (first take 4.72). The resync episode: 17.0.
+  - **v8's training set (2026-12-03 17:04, `merge_v8.py`):** `krish5831/blush_sim_teacher_v8_s5` = v7_s5 (1,998
+    episodes, first) + the 12 shrunk parts: 2,334 episodes, 1,085,902 frames, 222 video files, 33 GB; the picture
+    gate on the merged videos: 14,004 frames, 0 differ; every episode length equals v7_s5's and the parts' logs.
+    Left out by `--dataset.exclude_episodes` (`exclude_v8.json`, 234): v7's 211 back-offs + the 23 non-slide-ins.
+    Training `act_teacher_v8s5b64` started 17:04 with train_laptop.sh's recipe; its log: dataset.num_episodes=2100,
+    dataset.num_frames=986609 (= the file's counts); decoder cache 226 per worker (not capped).
+  - **v8's result (2026-12-03 23:38; `outputs/notes/2026-12-03_v8_train/readout_040000.txt`, rule written before
+    the run in `../2026-12-03_v8_dagger_straight/TRAINING_READOUT.md`): 99 of 200, v7 20k 122, step 1 116. Not
+    better than v7.** Training 17:04-22:57 (5 h 53 min, 40,000 loop steps = 20k updates, 1.89 steps/s, loss 0.174
+    at 4k, 0.095 at 27k, 0.080 at the end; own memory at most 8.69 GB of the 12 GB cap, no alarm). 20k checkpoint
+    (040000), policy only, 100 per plan, `--img-scale 0.5`, both guards; the three policies on the same 200 scenes
+    (scene, cut point and fruit count equal for all 200):
+    - heldout_v5 52 (v7 62, step 1 61); heldout_v7 47 (60, 55); both 99 (122, 116).
+    - Against v7, 200: both 75, only v8 24, only v7 47, neither 54, exact sign test p 0.01 (heldout_v5 13 / 23,
+      p 0.13; heldout_v7 11 / 24, p 0.04). Against step 1, 200: both 69, only v8 30, only step 1 47, neither 54,
+      p 0.07 (18 / 27, p 0.23; 12 / 20, p 0.22).
+    - Watcher's table on heldout_v5 (10k / 15k / 20k updates): 47 / 26 / 52 (v7 52 / 22 / 62; step 1 49 / 42 /
+      61). Old rule (every fruit inside): 38 / 20 / 45. Cut: 61 / 60 / 70. Closest to the cut point, median:
+      9.8 / 7.2 / 8.8 mm. Commands clipped: 10,917 / 12,709 / 30,712.
+    - Buckets, 200 (v8 / v7 / step 1): ok 99 / 122 / 116; never cut, closed beside the stalk 61 / 37 / 59; never
+      closed 0 / 0 / 1; lost at the cut 27 / 23 / 9; lost later 3 / 5 / 4; spoiled 10 / 13 / 11.
+    - By half of the row (cut point x < 300 mm = near, 110 scenes; else by the crate, 90): ok near 80 / 85 / 82,
+      by the crate 19 / 37 / 34. v8 by the crate: closed beside the stalk 42, lost at the cut 25 (near half 19
+      and 2); step 1: 39 and 9 (near 20 and 0); v7: 27 and 16 (near 10 and 7).
+    - Closed beside the stalk, `aim_close.off_grip_mm` z (short z < -6 / within 6 mm / past z > 6): v8 20 / 24 /
+      17 of 61; step 1 28 / 13 / 18 of 59; v7 2 / 13 / 22 of 37. Lost at the cut, the same split: v8 10 / 16 / 1
+      of 27; step 1 8 / 1 / 0 of 9; v7 9 / 13 / 1 of 23.
+    - ⚠️ One training run per policy: the spread between two runs of one recipe is not measured, so 99 against
+      116 (p 0.07) is not shown to be the rescues' doing. Untested too: the merged set's normaliser statistics,
+      and that the rescues were rolled out with v7 planning every 25 frames while v8 is tested at 100.
+  - **v8 at 25 per plan (2026-12-03 23:43 to 12-04 00:21; `outputs/notes/2026-12-03_v8_train/readout_n25.txt`,
+    queue `jobs_n25.txt`; run AFTER the result above, outside its verdict): 61 of 200; v7 at 25: 94; step 1 at
+    25: 113.** The same 200 scenes, step 1's command apart from the checkpoint (`--n-action-steps 25`).
+    - heldout_v5 31 (v7 50, step 1 57); heldout_v7 30 (44, 56). By half: near 41 of 110 (55, 77), by the crate
+      20 of 90 (39, 36).
+    - Against v7 at 25, 200: both 43, only v8 18, only v7 51, neither 88, p 8.8e-05 (heldout_v5 8 / 27, p 0.002;
+      heldout_v7 10 / 24, p 0.02). Against step 1 at 25: both 41, only v8 20, only step 1 72, neither 67,
+      p 4.6e-08 (9 / 35 and 11 / 37). Against v8 at 100: both 41, only at 25 20, only at 100 58, neither 81,
+      p 2e-05.
+    - Buckets, 200 (v8 / v7 / step 1): ok 61 / 94 / 113; never closed 3 / 45 / 6; closed beside the stalk 94 /
+      35 / 51 (near half 60 / 10 / 17, by the crate 34 / 25 / 34); lost at the cut 18 / 7 / 12; lost later 8 / 5 /
+      3; spoiled 16 / 14 / 15.
+    - Closed beside the stalk, z (short z < -6 / within 6 mm / past z > 6): v8 4 / 15 / 75 of 94; step 1 13 /
+      13 / 25 of 51; v7 2 / 5 / 28 of 35. v8's median |x| (off the closing line) 11.0 mm (step 1 9.0, v7 3.6),
+      median close time 6.5 s (6.1, 7.4).
+    - Read: the plan interval is not what held v8 back. At 25 it does not hesitate but closes with the jaw past
+      the stalk. Cause not looked into.
   - **Noise floor** (the same takeover twice: recorded trial against the old replay): 20 kept in both, 5 only
     recorded, 1 only replayed = 6 flips of 80 (sign test p 0.22); with the same trigger within 0.1 s in both runs
     (40 scenes) still 4 flips.
