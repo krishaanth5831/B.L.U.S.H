@@ -181,8 +181,11 @@ def for_test(policy_path, input_features, ds_features, ds_action_stats):
     the test changes). Exits when the checkpoint's own files and its marker disagree.
     input_features: the checkpoint's (config.json); ds_features / ds_action_stats: of the dataset it trained on."""
     no_env = OBS_ENV in ds_features and OBS_ENV not in input_features
-    mean, std = saved_action_stats(policy_path)
-    sign = offset_sign(mean, std, ds_action_stats["mean"], ds_action_stats["std"])
+    try:
+        mean, std = saved_action_stats(policy_path)
+        sign = offset_sign(mean, std, ds_action_stats["mean"], ds_action_stats["std"])
+    except FileNotFoundError:      # no mean/std un-normaliser file: not a checkpoint train_v9.py can have written
+        sign = 0.0                 # with offsets (every ACT save has the file: all 13 runs in outputs/train, 12-09)
     offs = sign > OFFSET_SIGN
     m = load_marker(policy_path)
     if m is None:
