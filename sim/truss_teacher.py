@@ -169,6 +169,38 @@ V7_FADE_S = 0.15             # in and out of the offset (generate_truss.Noise), 
 V7_ALIGN_Z_MM = 2.5      # guess from 20k's held cuts at the close (off_grip z median -0.8 mm; lost cuts -8.2 mm)
 V7_ALIGN_X_MM = 3.0      # guess from the same (|x| median 1.5 mm held)
 V7_ALIGN_MAX_S = 2.0     # guess: generous against the servo's return from ~1 cm (the arm moves ~1 cm in < 0.5 s)
+# --- v9 step 6 (K7 2026-12-09: "yea do step 5, 6, 7"; the FORM below is Claude's, built from the plan's block G in
+# research_notes/Policy generalisation and recovery/data_coverage_quality.md: "reset from saved teacher states at the
+# end of slide_in; perturb the jaw ±3-10 mm lateral / ±5°; teacher re-centres and closes; end about 1 s after the
+# lift"). Default off: TrussTeacher.add_reset() (generate_truss.py --reset-at-stalk calls it on the plan its clean dry
+# runs chose) swaps settle_at_stalk for four legs between the slide and the close:
+#   reset_out          the teacher itself drives the open jaw off the cut pose to the offset drawn for this scene,
+#   reset_rest         and waits there. Both are NEVER recorded: the recorder's window starts at the next leg;
+#   recentre_at_stalk  a straight joint-space path back onto the cut pose, so the first stored command is one step
+#                      ahead of the arm (the plan: "the teacher's first command must start at the arm's position");
+#   align_at_stalk     v7's leg with V9's own box: done at the first frame the stalk sits at the jaw's cut point,
+# and then close_cut at once: no settle_at_stalk. The close follows what the teacher measures, not a timer (stage A
+# step 0b: every earlier teacher closes a fixed 0.2 s after an event). The sag integrator is frozen in reset_out and
+# reset_rest (as in wobble_at_stalk), so the correction the slide built up is still there on the way back.
+# ⚠️ Sideways is not symmetric. The aim leaves the stalk ~1 mm from the FIXED pad (truss_ik.cut_point_in_gripper,
+# pad face at x -3 mm), the other finger stands ~29.5 mm away. Jaw moved +x: the fixed pad pushes the stalk along (its
+# offset in the jaw stays near 0, the truss is bent aside). Jaw moved -x: the stalk ends up that far out in the open
+# mouth. The recorder logs what was reached (meta v9: stalk0_mm), not only what was asked.
+V9_SIDE_MM = (3.0, 10.0)     # the plan's "3-10 mm sideways": the jaw moved along gripper x (closing direction)
+V9_TURN_DEG = (2.0, 5.0)     # the plan's "±5°": here the jaw rolled about its own long axis (wrist_roll) with the cut
+#                              point kept at the stalk. ⚠️ Claude's reading: the plan says "about the stalk", which a
+#                              five-joint arm cannot do without moving the cut point. Under 2 deg = no offset (guess)
+V9_SHORT_MM = (3.0, 10.0)    # ⚠️ Claude's addition, NOT in the plan: the jaw backed out along the fingers (v7's
+#                              "short" direction); the policy's cut-then-lost closes start 3-8 mm short (notes 31-32)
+V9_KINDS = ("side", "turn")  # what add_reset draws from by default: the plan's two (the trial passes "short" too)
+V9_REST_S = 0.5              # reset_rest, guess (v7 held its offsets 0.4-0.9 s); the stalk's speed at the first
+#                              stored frame is logged (meta v9: stalk0_speed_mm_s)
+V9_TURN_DEG_S = 30.0         # pace of a turn, guess: 5 deg then takes as long as a 7 mm slide at CART_M_S
+V9_ALIGN_X_MM = 1.5          # the box that starts the close. Clean closes start within 1.5 mm in 95 % of episodes,
+V9_ALIGN_Z_MM = 1.5          # median 0.3 mm (stage A step 0b). ⚠️ v7's 3.0 / 2.5 was a gate BEFORE a 0.2 s settle:
+#                              as a "close now" rule it already holds at the first frame of a 3 mm reset
+V9_ALIGN_FRAMES = 1          # frames in a row inside the box before the close; unverified until the trial's sweep
+FROZEN_SAG = ("wobble_at_stalk", "reset_out", "reset_rest")   # servo legs whose sag integrator stands still
 CLOSE_NORM = 1.0                           # the middle of expert.CLOSE_NORM (0-2)
 # --- closed loop ---
 # Lead of the commanded point along the path, norm units per frame. expert.JOINT_PEAK_NORM_S 60 /s = 2 per frame;
@@ -399,6 +431,13 @@ if os.environ.get("BLUSH_V6"):
             globals()[_k] = _v
         else:
             raise KeyError(f"BLUSH_V6: unknown switch {_k}")
+# The same for step 6's numbers: BLUSH_V9='{"V9_ALIGN_X_MM": 2.0, "V9_REST_S": 0.8}' (one process; the trial's sweeps).
+if os.environ.get("BLUSH_V9"):
+    for _k, _v in json.loads(os.environ["BLUSH_V9"]).items():
+        if _k in globals() and _k.startswith("V9_"):
+            globals()[_k] = tuple(_v) if isinstance(_v, list) else _v
+        else:
+            raise KeyError(f"BLUSH_V9: unknown switch {_k}")
 
 
 # What blocked a plan, counted per (reason, what was hit) for base_grid --plan-only's census (2026-11-25): which geoms
@@ -527,6 +566,7 @@ class TrussTeacher(tx.TrussPlanner):
         super().__init__(m, copy.copy(d), info, k)
         add_self_check(self.chk)
         self.legs, self.phases, self.meta = [], [], {}
+        self._plain, self.v9_reset, self._v9_in_box = None, None, 0   # v9 step 6: add_reset()
         self._align, self._q_cut = {}, None
         self._swing = {}                       # release pose (joints) -> gravity's swing in the pads' plane (deg)
         self._R_cut = None                     # the gripper at the cut (planned), for that swing
@@ -1487,6 +1527,7 @@ class TrussTeacher(tx.TrussPlanner):
         self._lead_car = lead_car
         L += self._tail_legs(rest, lead_car)
         self.legs = L
+        self._plain, self.v9_reset = None, None        # a new plan: any v9 reset belonged to the old one
         self.reset()
 
     def _tail_legs(self, rest, lead_car):
@@ -1571,6 +1612,11 @@ class TrussTeacher(tx.TrussPlanner):
         self.meta.pop("v7_off_grip_mm", None)
         if getattr(self, "v7_offset", None):   # into the attempt log (meta is replaced after _build_legs)
             self.meta["v7_offset"] = self.v7_offset
+        self._v9_in_box = 0
+        if self.v9_reset:                      # v9 step 6: the same for this plan's reset
+            self.meta["v9_reset"] = self.v9_reset
+        else:
+            self.meta.pop("v9_reset", None)
 
     def _v7_offset(self, x_cut):
         """v7: the pose the recorder holds the arm at during wobble_at_stalk (generate_truss.Noise adds dq_norm to the
@@ -1630,6 +1676,104 @@ class TrussTeacher(tx.TrussPlanner):
             d.qpos[:] = saved
             mujoco.mj_fwdPosition(m, d)
 
+    def _roll_about_cut_point(self, q, d_roll, pt, n=5, tol_m=0.0005):
+        """v9 step 6: joint pose (rad) with wrist_roll turned by d_roll (rad) from pose q and the jaw's CUT POINT (pt,
+        gripper frame) kept where it was, the other four joints making up for it (damped least squares on the cut
+        point's Jacobian, as _move_cut_point). Works on the planning copy and puts its pose back. None if the roll
+        runs into its limit or the cut point cannot be kept within tol_m."""
+        m, d = self.chk.m, self.chk.d
+        b = m.body("arm/gripper").id
+        dadr = [m.jnt_dofadr[m.joint("arm/" + j).id] for j in arm_map.JOINTS[:4]]     # every arm joint but wrist_roll
+        saved = d.qpos.copy()
+        try:
+            d.qpos[self.chk.adr] = q
+            mujoco.mj_fwdPosition(m, d)
+            p0 = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+            x = np.asarray(q, float).copy()
+            for u in np.linspace(0, 1, n + 1)[1:]:
+                x[4] = float(np.clip(q[4] + d_roll * u, self.lo[4], self.hi[4]))
+                d.qpos[self.chk.adr] = x
+                mujoco.mj_fwdPosition(m, d)
+                for _ in range(8):
+                    pw = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+                    jacp = np.zeros((3, m.nv))
+                    mujoco.mj_jac(m, d, jacp, None, pw, b)
+                    J = jacp[:, dadr]
+                    x[:4] = np.clip(x[:4] + J.T @ np.linalg.solve(J @ J.T + 1e-6 * np.eye(3), p0 - pw),
+                                    self.lo[:4], self.hi[:4])
+                    d.qpos[self.chk.adr] = x
+                    mujoco.mj_fwdPosition(m, d)
+            pw = d.xpos[b] + d.xmat[b].reshape(3, 3) @ pt
+            turned = abs(x[4] - q[4]) >= 0.9 * abs(d_roll)
+            return x if turned and float(np.linalg.norm(p0 - pw)) <= tol_m else None
+        finally:
+            d.qpos[:] = saved
+            mujoco.mj_fwdPosition(m, d)
+
+    def _v9_reset(self, x_cut, draw, kinds):
+        """v9 step 6: the offset pose of this scene's reset number `draw` (see V9_*), drawn from the scene's seed and
+        the draw number: its kind (one of kinds), sign and size. Returns the note that goes into meta["v9_reset"]:
+        kind, sign, size_mm / size_deg, jaw_move_grip_mm (what was asked, gripper frame), dq_norm (offset pose minus
+        cut pose, joint norm units), stalk_in_jaw_mm (what off_grip_mm would read there if the stalk stayed put),
+        turned_deg (the gripper's rotation between the two poses) and lead_norm (the pace of reset_out and
+        recentre_at_stalk, norm units per frame). PlanError when the arm has no pose for the drawn offset."""
+        rng = np.random.default_rng([int(self.info.get("seed", 0)), 0x7909, int(draw)])
+        kind = str(kinds[int(rng.integers(len(kinds)))])
+        sign = float(rng.choice([-1.0, 1.0]))
+        pt = truss_ik.cut_point_in_gripper(self.t["r"])
+        o0, R0 = self.ik_free.fk(x_cut)
+        out = dict(kind=kind, draw=int(draw), sign=sign)
+        if kind == "turn":
+            size = float(rng.uniform(*V9_TURN_DEG))
+            out.update(size_deg=round(size, 2), jaw_move_grip_mm=[0.0, 0.0, 0.0])
+            q_off = self._roll_about_cut_point(x_cut, np.radians(sign * size), pt)
+        elif kind in ("side", "short"):
+            size = float(rng.uniform(*(V9_SIDE_MM if kind == "side" else V9_SHORT_MM)))
+            if kind == "short":
+                out["sign"] = sign = 1.0       # only backed out: deeper would press the palm onto the stalk
+            d_g = np.array([sign * size, 0.0, 0.0]) if kind == "side" else np.array([0.0, 0.0, size])
+            out.update(size_mm=round(size, 2), jaw_move_grip_mm=d_g.round(2).tolist())
+            q_off = self._move_cut_point(x_cut, R0 @ (d_g / 1000), pt)
+        else:
+            raise PlanError(f"v9 reset: unknown kind {kind!r}")
+        if q_off is None:
+            raise PlanError(f"v9 reset: no pose for {kind} {out.get('size_mm', out.get('size_deg'))} (draw {draw})")
+        o1, R1 = self.ik_free.fk(q_off)
+        cut_n = self.fm.rad_to_norm(np.r_[x_cut, 0])[:5]
+        off_n = self.fm.rad_to_norm(np.r_[q_off, 0])[:5]
+        moved_m = max(float(np.linalg.norm((o1 + R1 @ pt) - (o0 + R0 @ pt))), float(np.linalg.norm(o1 - o0)))
+        turned = float(np.degrees(np.arccos(np.clip((np.trace(R0.T @ R1) - 1) / 2, -1.0, 1.0))))
+        frames = max(moved_m / CART_M_S, turned / V9_TURN_DEG_S) * FPS      # the slide's pace, or the turn's
+        out.update(dq_norm=(off_n - cut_n).round(3).tolist(), turned_deg=round(turned, 2),
+                   stalk_in_jaw_mm=(-(R0.T @ ((o1 + R1 @ pt) - (o0 + R0 @ pt))) * 1000).round(1).tolist(),
+                   lead_norm=round(max(float(np.linalg.norm(off_n - cut_n)) / max(frames, 1.0), 1e-3), 4))
+        return out
+
+    def add_reset(self, draw=0, kinds=None):
+        """v9 step 6 (see V9_*): put reset number `draw` of this scene into the plan as it stands after plan() /
+        next_plan(): ..., slide_in, reset_out, reset_rest, recentre_at_stalk, align_at_stalk, close_cut, ... (no
+        settle_at_stalk). Call it again with another draw for another offset on the same plan. Returns the reset's
+        note (meta["v9_reset"], _v9_reset). PlanError when the plan is not the plain one or the arm has no pose."""
+        if self._plain is None:
+            self._plain = list(self.legs)
+        names = [g.name for g in self._plain]
+        if "settle_at_stalk" not in names or "wobble_at_stalk" in names or "align_at_stalk" in names:
+            raise PlanError("v9 reset: needs the plain plan (slide_in, settle_at_stalk, close_cut; no v7 legs)")
+        i, j = names.index("slide_in"), names.index("close_cut")
+        cut = np.asarray(self._plain[names.index("settle_at_stalk")].hold, float)
+        note = self._v9_reset(np.asarray(self._parts["leg"]["x_cut"], float), draw, tuple(kinds or V9_KINDS))
+        off = cut + np.asarray(note["dq_norm"], float)
+        f = lambda s: max(1, int(round(s * FPS)))   # noqa: E731
+        mid = [Leg("reset_out", np.array([cut, off]), jaw=self.g_open, servo=True, lead=note["lead_norm"]),
+               Leg("reset_rest", hold=off, jaw=self.g_open, servo=True, frames=f(V9_REST_S)),
+               Leg("recentre_at_stalk", np.array([off, cut]), jaw=self.g_open, servo=True, lead=note["lead_norm"]),
+               Leg("align_at_stalk", hold=cut, jaw=self.g_open, servo=True, frames=f(V7_ALIGN_MAX_S),
+                   until=self._lined_up)]
+        self.legs = self._plain[:i + 1] + mid + self._plain[j:]
+        self.v9_reset = note
+        self.reset()
+        return note
+
     def _lined_up(self):
         """v7 (align_at_stalk's until): the stalk's cut point, live as it hangs now, at the jaw's cut point: in the
         gripper frame (x closing direction, y along the stalk, z along the fingers, + deeper than the blade) |x| and |z|
@@ -1644,7 +1788,11 @@ class TrussTeacher(tx.TrussPlanner):
         p, _ = ts.cut_target_now(self.t, d, m, self.meta.get("cut_u", 0.5))
         x, y, z = (R.T @ (np.asarray(p) - jaw) * 1000).tolist()
         self.meta["v7_off_grip_mm"] = [round(x, 1), round(y, 1), round(z, 1)]
-        ok = abs(x) <= V7_ALIGN_X_MM and abs(z) <= V7_ALIGN_Z_MM
+        if self.v9_reset:                      # v9 step 6: its own box (V9_ALIGN_*), which starts the close itself
+            self._v9_in_box = self._v9_in_box + 1 if abs(x) <= V9_ALIGN_X_MM and abs(z) <= V9_ALIGN_Z_MM else 0
+            ok = self._v9_in_box >= V9_ALIGN_FRAMES
+        else:
+            ok = abs(x) <= V7_ALIGN_X_MM and abs(z) <= V7_ALIGN_Z_MM
         self._v7_lined = self._v7_lined or ok
         return ok
 
@@ -1695,9 +1843,10 @@ class TrussTeacher(tx.TrussPlanner):
         else:
             target = ref = g.hold
             prog = min(1.0, (self.n_in_leg + 1) / g.frames)
-        if g.servo and g.name == "wobble_at_stalk":
+        if g.servo and g.name in FROZEN_SAG:
             pass                               # v7: frozen while the recorder pushes the arm (SAG_KI 0.15/frame would
-            #                                    wind up ~-noise within ~7 frames and the label would carry it)
+            #                                    wind up ~-noise within ~7 frames and the label would carry it); v9
+            #                                    step 6: and while the teacher holds the arm off before a reset
         elif g.servo:
             # the sag correction on the cross-track error (path point nearest the arm minus the arm), not on the lead
             err = ref - q
