@@ -18,13 +18,21 @@
 # <queue file>.pos). Blank lines and lines starting with # are skipped. Paths are relative to WORK.
 #   train <run> <dataset> <updates> [KEY=VALUE ...]   sim/scripts/train_laptop.sh, WATCH=0 (no test unit of its own)
 #   cool  <run> <start pretrained_model> <dataset> <updates> [KEY=VALUE ...]   sim/scripts/cooldown_laptop.sh
-#       KEY=VALUE go to the script's environment (LR, SAVE, WARMUP, EXTRA, ...); write %20 for a space in a value.
+#       KEY=VALUE go to the script's environment (LR, SAVE, WARMUP, EXTRA, V9, ...); write %20 for a space in a value.
+#       V9=<spec> makes it a v9 run (sim/v9_inputs.py): the training goes through sim/scripts/train_v9.py, a died
+#       unit is resumed through it too, and a save without its marker (blush_v9.json) is never resumed.
+#       ⚠️ A chain started from a copy OLDER than 2026-12-09 evening (commit 8069827) resumes with plain
+#       lerobot-train, which would drop the v9 hooks without an error: v9 lines belong to a chain started from a
+#       newer copy, and a `tree` line does not help (the chain's own functions are already loaded).
 #       STOPIF=<n>:<loss> is the chain's own: if the n-th logged loss (one per 200 loop steps) is above <loss>, or
 #       any logged loss is nan/inf, the run is stopped and the chain moves on (the lines that need it skip themselves).
 #   test  <name> <pretrained_model folder> [eval_truss.py flags ...]   the six jobs of one 200-scene test join the
 #                                             side lane (does not block); the flags come after the standard ones
 #   check [<pretrained_model folder>] [flags ...]   a ONE-scene test from the code tree, alone; if it does not end
 #                                             with its summary row the chain STOPS (better than nights of dead tests)
+#   job   <name> <command ...>                ONE command as one side-lane job (a recording, a one-off analysis):
+#                                             it runs in <code tree>/sim with a test job's environment and 7 GB cap,
+#                                             counts as one simulator job, writes <LOGS>/<name>.log (no | in it)
 #   avg   <out pretrained_model> <checkpoint> <checkpoint> ...   plain average of checkpoints (CPU, a few seconds)
 #   waitfor <file> <text>                     block until <text> shows up in <file> (the side lane keeps moving)
 #   drain                                     block until the side lane is empty
@@ -73,10 +81,21 @@ unit_of() { if [[ $DRY = 1 ]]; then echo "dryc-train-$(echo "$1" | tr '_' '-')";
 losses() { tr '\r' '\n' < "$WORK/outputs/train_$1.log" 2>/dev/null | grep -a -o -E "step:[0-9.]+[KM]? .*loss:[0-9.a-zA-Z+-]+.*lr:[0-9.e+-]+"; }
 
 # ---- the side lane: test jobs "name|checkpoint|list|part", up to WIDTH at once
-SIDE=(); RUN=(); declare -A LEFT=() OF=()
+SIDE=(); RUN=(); declare -A LEFT=() OF=() KIND=()    # KIND[name]=cmd: a `job` line (anything else is a test)
 TRAINING=""                                          # the unit of the training that runs now, if any
 job() {
   local name=$1 c=$2 L=$3 i=$4 x=${5:-} n=33 sd u; [[ $i = 0 ]] && n=34      # 34 + 33 + 33 = one list's 100 scenes
+  if [[ $L = cmd ]]; then                            # a `job` line: c is the command itself
+    u="$PFX-job-$(echo "$name" | tr '_' '-')"
+    if [[ $DRY = 1 ]]; then
+      systemd-run --user --unit="$u" --collect -q bash -c "sleep $DRY_JOB_S; echo 'dry job' > $LOGS/$name.log"
+    else
+      systemd-run --user --unit="$u" --collect -q -p MemoryMax=7G -p MemorySwapMax=0 \
+        -p "RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK" systemd-inhibit --what=sleep:idle --why="B.L.U.S.H job $name" \
+        bash -c "$ENV && cd $CODE/sim && export MUJOCO_GL=egl OMP_NUM_THREADS=2 PYTHONPATH=$CODE/sim/plugin WORK=$WORK && $c > $LOGS/$name.log 2>&1"
+    fi
+    echo "$u"; return 0
+  fi
   [[ $L = v7 ]] && sd=$S7/heldout_v7_third$i.jsonl || sd=$S5/heldout_v5_third$i.jsonl
   u="$PFX-$(echo "$name" | tr '_' '-')-h$L-w$i"; mkdir -p "$LOGS/$name"
   if [[ $DRY = 1 ]]; then
@@ -95,7 +114,10 @@ pump() {   # pump [MAX]: finished jobs leave, queued jobs start. MAX (default 3)
   for u in "${RUN[@]}"; do
     if active "$u"; then keep+=("$u"); else
       name=${OF[$u]}; LEFT[$name]=$(( ${LEFT[$name]} - 1 ))
-      if (( ${LEFT[$name]} == 0 )); then say "$name done: $(py "$CODE/sim/scripts/score200.py" "$LOGS/$name" | cut -d: -f2-)"; fi
+      if (( ${LEFT[$name]} == 0 )); then
+        if [[ ${KIND[$name]:-test} = cmd ]]; then say "job $name done; its log's last line: $(tr '\r' '\n' < "$LOGS/$name.log" 2>/dev/null | tail -n 1 | cut -c1-200)"
+        else say "$name done: $(py "$CODE/sim/scripts/score200.py" "$LOGS/$name" | cut -d: -f2-)"; fi
+      fi
     fi
   done
   RUN=("${keep[@]}")
@@ -127,7 +149,8 @@ check() {   # check [CHECKPOINT] [flags ...]: one scene from the code tree, noth
 # ---- one training or cool-down: start it, keep the side lane moving, resume it if its unit dies early
 heavy() {   # heavy train|cool RUN LAST_SAVE STOPIF -- the launch command
   local kind=$1 run=$2 fin=$3 stopif=$4; shift 5
-  local u fin_dir try last t0 guard=0 checked=0 n loss lim stopped=0
+  local u fin_dir try last t0 guard=0 checked=0 n loss lim stopped=0 v9="" w tool f
+  for w in "${ENVS[@]}"; do [[ $w = V9=* ]] && v9=${w#V9=}; done      # the queue line's v9 spec, if it has one
   u=$(unit_of "$run")
   if [[ -e $TR/$run ]]; then say "⚠️ $kind $run: $TR/$run exists already, skipped"; return 1; fi
   only_one
@@ -164,11 +187,16 @@ heavy() {   # heavy train|cool RUN LAST_SAVE STOPIF -- the launch command
     [[ -e $fin/model.safetensors || $stopped = 1 ]] && break
     last=$(ls -d "$TR/$run"/checkpoints/0*/ 2>/dev/null | sort | tail -n 1); last=${last%/}
     if [[ -z $last || $try = 3 || $DRY = 1 ]]; then say "⚠️ $run ended without its last save (last: ${last:-none}; outputs/train_$run.log)"; TRAINING=""; return 1; fi
-    say "⚠️ $run's unit ended at $(basename "$last"): resuming, try $try (⚠️ a resumed run: check its running average)"
+    # a v9 run resumes through its wrapper, which rebuilds the hooks from the save's own marker; plain
+    # lerobot-train would carry on with the dataset's own labels and pictures and say nothing
+    tool="lerobot-train"
+    if [[ -e $last/pretrained_model/blush_v9.json ]]; then tool="python -u $CODE/sim/scripts/train_v9.py"
+    elif [[ -n $v9 ]]; then say "⚠️ $run is a v9 run (V9=$v9) but its last save $(basename "$last") has no blush_v9.json: NOT resumed"; TRAINING=""; return 1; fi
+    say "⚠️ $run's unit ended at $(basename "$last"): resuming with ${tool##*/}, try $try (⚠️ a resumed run: check its running average)"
     systemd-run --user --unit="$u" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
       systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H $run (resume)" \
       bash -c "$ENV && cd $WORK && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True LEROBOT_VIDEO_DECODER_CACHE_SIZE=200 PYTHONPATH=$CODE/sim/plugin \
-        && lerobot-train --resume=true --config_path=$last/pretrained_model/train_config.json >> outputs/train_$run.log 2>&1"
+        && $tool --resume=true --config_path=$last/pretrained_model/train_config.json >> outputs/train_$run.log 2>&1"
     sleep 120
   done
   TRAINING=""
@@ -181,6 +209,20 @@ heavy() {   # heavy train|cool RUN LAST_SAVE STOPIF -- the launch command
   tail -n 1 "$LOGS/loss_$run.txt" | awk '{print "    " $0}'
   say "$run as saved: $(py "$CODE/sim/scripts/read_train_config.py" "$fin/train_config.json" 2>&1 | tail -n 1)"
   [[ -e ${fin}_ema/model.safetensors ]] && say "$run: final weights to their running average: $(py "$CODE/sim/scripts/weight_dist.py" "$fin" "${fin}_ema" 2>&1 | tail -n 1)"
+  if [[ -n $v9 ]]; then            # every saved folder of a v9 run carries its marker, or its tests refuse to run
+    for f in "$fin" "${fin}_ema"; do
+      [[ -e $f/model.safetensors ]] || continue
+      if [[ -e $f/blush_v9.json ]]; then say "$run $(basename "$f") marker: $(grep -o '"spec": "[^"]*"' "$f/blush_v9.json")"
+      else say "⚠️ $run is a v9 run (V9=$v9) but $(basename "$f") has no blush_v9.json: its tests will refuse it"; fi
+    done
+    grep -a -m 2 "^v9: " "$WORK/outputs/train_$run.log" | cut -c1-300 | awk '{print "    " $0}'
+  fi
+  if [[ $kind = cool ]]; then      # a cool-down must normalise exactly as the save it started from (`from`: the queue line's)
+    for f in policy_preprocessor_step_3_normalizer_processor.safetensors policy_postprocessor_step_0_unnormalizer_processor.safetensors; do
+      if cmp -s "$from/$f" "$fin/$f"; then say "$run: $f is identical to its start's"
+      else say "⚠️ $run: $f DIFFERS from its start's ($from): this cool-down normalised differently, do not read its tests"; fi
+    done
+  fi
   return 0
 }
 envs() {   # the KEY=VALUE words of a queue line, as `env` arguments (%20 = a space); STOPIF is the chain's own
@@ -228,6 +270,11 @@ while :; do
       if [[ $DRY != 1 && ! -e $from/model.safetensors ]]; then say "⚠️ cool $run: no start checkpoint at $from, skipped"
       else heavy cool "$run" "$fin" "$STOPIF" -- env "${ENVS[@]}" WORK="$WORK" bash "$CODE/sim/scripts/cooldown_laptop.sh" "$run" "$from" "$ds" "$up"; fi ;;
     test) enq "${W[@]:1}"; pump 1 ;;
+    job)     # job NAME COMMAND ...
+      name=${W[1]}; cmd=${line#job "$name" }
+      if [[ ${#W[@]} -lt 3 || $cmd = *'|'* ]]; then say "⚠️ line $((pos + 1)): job needs a name and a command without |, skipped"
+      elif [[ -e $LOGS/$name.log ]]; then say "⚠️ job $name: $LOGS/$name.log exists already, skipped"
+      else SIDE+=("$name|$cmd|cmd|0|"); LEFT[$name]=1; KIND[$name]=cmd; say "job $name queued ($cmd)"; pump 1; fi ;;
     check) if ! check "${W[@]:1}"; then say "⚠️ CHAIN STOPPED at line $((pos + 1)): fix the code tree, then start the chain again (the cursor is past this line)"; exit 1; fi ;;
     avg)
       out=$(abs "${W[1]}"); srcs=(); ok=1

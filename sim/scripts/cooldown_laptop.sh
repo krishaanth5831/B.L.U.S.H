@@ -55,6 +55,13 @@ LR=${LR:-3e-5}
 EXTRA=${EXTRA:-}; EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${WORK:-$REPO}                  # where outputs/ lives and lerobot-train runs (train_laptop.sh's note on WORK)
+# V9 = the v9 spec of the run this cool-down continues (train_laptop.sh's note; sim/v9_inputs.py). ⚠️ A cool-down
+# is a training: it needs the SAME changes as the run it starts from (lerobot would otherwise put the dataset's
+# own statistics and augmentation back without a word), so a v9 save is refused without its spec, and
+# sim/scripts/train_v9.py refuses a spec that differs from the starting folder's marker.
+V9=${V9:-}
+TRAIN=lerobot-train; [[ -n $V9 ]] && TRAIN="env V9=$V9 python -u $REPO/sim/scripts/train_v9.py"
+[[ -e $FROM/blush_v9.json && -z $V9 ]] && { echo "⚠️ $FROM is a v9 save (blush_v9.json): pass its spec as V9=..."; exit 1; }
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"
 [[ -e $WORK/outputs/train/$RUN ]] && { echo "$WORK/outputs/train/$RUN exists"; exit 1; }
@@ -63,7 +70,7 @@ echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H cool-down $RUN" \
   bash -c "$ENV && cd $WORK && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONPATH=$REPO/sim/plugin \
-    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && lerobot-train \
+    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && $TRAIN \
     --policy.path=$FROM --policy.device=cuda --policy.push_to_hub=false \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
     --use_policy_training_preset=false --optimizer.type=adamw --optimizer.lr=$LR --optimizer.weight_decay=1e-4 \
@@ -72,4 +79,4 @@ systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=$LOGF --wandb.enable=false \
     --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
-echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate $LR -> 0 over $DECAY scheduler steps (warm-up $WARMUP), EMA on${EMA_DECAY:+ (constant $EMA_DECAY)}"
+echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate $LR -> 0 over $DECAY scheduler steps (warm-up $WARMUP), EMA on${EMA_DECAY:+ (constant $EMA_DECAY)}${V9:+, V9=$V9}"
