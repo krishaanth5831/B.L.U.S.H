@@ -104,17 +104,21 @@
   },
 
   "both_lists_200": {
-    "source": "Table 7 (a table, not a chart). Policy alone, 100 actions per plan, heldout_v5 + heldout_v7 (200 scenes). Scores: reports/Where v7 fails and the v8 plan.md ('100 new scenes'; item 1 table; item 2 'Result, 3 Dec 23:38'; item 3 'Result, 3 Dec'); reports/Policy generalisation and recovery.md (table under 'Seven runs', section 'Stage A'); per-list scores of the T4 runs as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py; the cool-down from 50k from outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 00:09). 'only_it' / 'only_v7' / 'p' are against v7's 20k checkpoint, recomputed from the per-scene logs on 2026-12-09 by outputs/notes/2026-12-08_v9_stageA/paper_pairs.py (same file, results log 12-09 00:55).",
+    "source": "Table 7 (a table, not a chart). Policy alone, 100 actions per plan, heldout_v5 + heldout_v7 (200 scenes). Scores: reports/Where v7 fails and the v8 plan.md ('100 new scenes'; item 1 table; item 2 'Result, 3 Dec 23:38'; item 3 'Result, 3 Dec'); reports/Policy generalisation and recovery.md (table under 'Seven runs', section 'Stage A'); per-list scores of the T4 runs as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py; the cool-down from 50k and the repeat training (seed 2000) from outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 00:09 to 05:49). 'only_it' / 'only_v7' / 'p' are against v7's 20k checkpoint, recomputed from the per-scene logs on 2026-12-09 by outputs/notes/2026-12-08_v9_stageA/paper_pairs.py (same file, results log 12-09 00:55).",
     "rows": [
       {"key": "v6b64", "label": "v6 · 1,398 episodes, A100", "ckpt": "20k", "v5": 57, "v7": 59, "both": 116, "only_it": 37, "only_v7": 43, "p": 0.58},
       {"key": "v7", "label": "v7 · 1,998 episodes, laptop", "ckpt": "20k", "v5": 62, "v7": 60, "both": 122},
       {"key": "step1", "label": "v8 step 1 · v7 without the 211 back-off rescues", "ckpt": "20k", "v5": 61, "v7": 55, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55},
-      {"key": "cool20k", "label": "v8 step 3 · v7 20k + cool-down, averaged weights", "ckpt": "20k + 5k", "v5": 55, "v7": 61, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55},
+      {"key": "cool20k", "label": "v8 step 3 · v7 20k + cool-down, running average", "ckpt": "20k + 5k", "v5": 55, "v7": 61, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55},
       {"key": "v8", "label": "v8 · step 1 + 313 slide-in rescues, laptop", "ckpt": "20k", "v5": 52, "v7": 47, "both": 99, "only_it": 24, "only_v7": 47, "p": 0.009},
       {"key": "v8t4", "label": "v8's data, free T4", "ckpt": "35k", "v5": 55, "v7": 63, "both": 118, "only_it": 35, "only_v7": 39, "p": 0.73},
       {"key": "v7t4_35k", "label": "v7's data, free T4", "ckpt": "35k, highest of 8 tested", "v5": 69, "v7": 59, "both": 128, "only_it": 33, "only_v7": 27, "p": 0.52},
       {"key": "v7t4_50k", "label": "the same run", "ckpt": "50k", "v5": 29, "v7": 38, "both": 67, "only_it": 27, "only_v7": 82, "p": 1.3e-07},
-      {"key": "cool50k", "label": "that 50k + cool-down, final weights", "ckpt": "50k + 5k", "v5": 56, "v7": 60, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55}
+      {"key": "cool50k", "label": "that 50k + cool-down, final weights", "ckpt": "50k + 5k", "v5": 56, "v7": 60, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55},
+      {"key": "cool50k_avg", "label": "the same cool-down, running average", "ckpt": "50k + 5k", "v5": 63, "v7": 59, "both": 122, "only_it": 36, "only_v7": 36, "p": 1.0},
+      {"key": "repeat_19k", "label": "v7's recipe again, seed 2000, laptop", "ckpt": "19k", "v5": 62, "v7": 56, "both": 118, "only_it": 37, "only_v7": 41, "p": 0.73},
+      {"key": "repeat_20k", "label": "the same run", "ckpt": "20k", "v5": 26, "v7": 37, "both": 63, "only_it": 21, "only_v7": 80, "p": 2.7e-09},
+      {"key": "repeat_21k", "label": "the same run", "ckpt": "21k", "v5": 37, "v7": 41, "both": 78, "only_it": 21, "only_v7": 65, "p": 2.2e-06}
     ],
     "note": "step1, cool20k and cool50k share 84 / 32 / 38 / 46 against v7 by coincidence: they differ from one another on 68 to 88 of the 200 scenes (paper_pairs.py).",
     "replanning_every_25": {"source": "reports/Where v7 fails and the v8 plan.md, item 1 table and item 2 'After the fact, 4 Dec 00:21'", "v7": 94, "step1": 113, "v8": 61}
@@ -137,13 +141,13 @@
   },
 
   "t4_v7_checkpoints_200": {
-    "source": "Run act_teacher_v7s5b64_t4 (v7 data, free T4 on Kaggle, batch 64, constant learning rate 3e-5, 50k updates). Scores as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py and in reports/Policy generalisation and recovery.md (table under 'Seven runs'). Second runs, the 33k-37k weight average and the cool-down: the same report, section 'Stage A', and outputs/notes/2026-12-08_v9_stageA/README.md (results log).",
+    "source": "Run act_teacher_v7s5b64_t4 (v7 data, free T4 on Kaggle, batch 64, constant learning rate 3e-5, 50k updates). Scores as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py and in reports/Policy generalisation and recovery.md (table under 'Seven runs'). Second runs, the 33k-37k weight average and the cool-down's two tests (final weights, running average): the same report, section 'Stage A', and outputs/notes/2026-12-08_v9_stageA/README.md (results log).",
     "scenes": 200,
     "steps_k": [30, 33, 34, 35, 36, 37, 40, 50],
     "success": [82, 118, 69, 128, 86, 115, 76, 67],
     "second_run": {"35": 131, "40": 79, "50": 64},
     "weight_average_33k_to_37k_success": 113,
-    "cooldown_from_50k": {"updates_k": 5, "success": 116},
+    "cooldown_from_50k": {"updates_k": 5, "success": 116, "running_average_success": 122},
     "reference_v7_laptop_20k": 122
   },
 
@@ -151,5 +155,20 @@
     "source": "reports/Policy generalisation and recovery.md, section 'Stage A', row 'Is the policy memorising?'; outputs/notes/2026-12-08_v9_stageA/README.md (results log, step 1a). Training scenes: 240 drawn at random from the training episodes that have a target. Held-out: heldout_v5 + heldout_v7. The two scene sets are not matched for difficulty: compare the two checkpoints within one set.",
     "training": {"scenes": 240, "35k": 172, "50k": 97},
     "held_out": {"scenes": 200, "35k": 128, "50k": 67}
+  },
+
+  "repeat_v7_laptop_seed2000_200": {
+    "source": "Run act_teacher_v7s5b64_seed2000: v7's laptop recipe and data with seed 2000 instead of 1000, 22k updates, a save every 1k (the first run saved every 5k and was resumed once from its 10k save). Policy alone, heldout_v5 + heldout_v7. outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 04:45 to 05:49), readout read_night.py, pairs paper_pairs.py; weight distances by outputs/notes/2026-12-08_v9_stageB/dist.py. Text and Table 7 only, no chart yet.",
+    "scenes": 200,
+    "steps_k": [19, 20, 21],
+    "success": [118, 63, 78],
+    "first_list": [62, 26, 37],
+    "second_list": [56, 37, 41],
+    "failed_never_cut": [49, 75, 72],
+    "failed_cut_then_lost": [18, 57, 36],
+    "failed_held_not_delivered": [15, 5, 14],
+    "scenes_with_a_different_result": {"19k_vs_20k": 97, "20k_vs_21k": 81, "19k_vs_21k": 70},
+    "weight_distance": {"19k_to_20k": 3.05, "20k_to_21k": 2.98, "19k_to_21k": 4.21, "18k_to_22k": 6.20, "weights_size": 355.4},
+    "reference_v7_laptop_20k": 122
   }
 }

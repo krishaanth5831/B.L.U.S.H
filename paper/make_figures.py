@@ -301,13 +301,19 @@ def fig_lottery():
                 markeredgecolor=INK2, markeredgewidth=1.2, zorder=3)
         ax.annotate(str(y2), (x2 + 0.5, y2), xytext=(6, -3), textcoords="offset points", ha="left",
                     fontsize=7.6, color=INK2)
-    # 50k after the cool-down
+    # 50k after the cool-down: the final weights (filled diamond) and their running average (hollow diamond)
     ax.annotate("", xy=(xc, cool["success"] - 2.5), xytext=(xs[-1] + 0.3, ys[-1] + 2.5),
                 arrowprops={"arrowstyle": "->", "color": "#3f6b4f", "linewidth": 1.4, "shrinkA": 2, "shrinkB": 2})
     ax.plot([xc], [cool["success"]], linestyle="none", marker="D", markersize=6.5, color="#3f6b4f",
             markeredgecolor="white", markeredgewidth=1.3, zorder=4)
-    ax.annotate(str(cool["success"]), (xc, cool["success"]), xytext=(8, -3), textcoords="offset points",
+    ax.annotate(str(cool["success"]), (xc, cool["success"]), xytext=(8, -5), textcoords="offset points",
                 ha="left", fontsize=8.6, fontweight="bold", color=INK)
+    avg = cool["running_average_success"]
+    ax.plot([xc], [avg], linestyle="none", marker="D", markersize=6, markerfacecolor="white",
+            markeredgecolor="#3f6b4f", markeredgewidth=1.4, zorder=4)
+    ax.annotate(str(avg), (xc, avg), xytext=(8, -1), textcoords="offset points", ha="left", fontsize=8.6,
+                fontweight="bold", color=INK,
+                bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})          # sits on the 122 line
     ax.set_xlim(28.6, 57.2)
     ax.set_ylim(45, 142)
     ax.set_yticks([60, 80, 100, 120, 140])
@@ -321,11 +327,13 @@ def fig_lottery():
                plt.Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
                           markeredgecolor=INK2, markeredgewidth=1.2),
                plt.Line2D([], [], linestyle="none", marker="D", markersize=6.5, color="#3f6b4f",
-                          markeredgecolor="white", markeredgewidth=1.3)]
+                          markeredgecolor="white", markeredgewidth=1.3),
+               plt.Line2D([], [], linestyle="none", marker="D", markersize=6, markerfacecolor="white",
+                          markeredgecolor="#3f6b4f", markeredgewidth=1.4)]
     ax.legend(handles, ["saved checkpoint", "the same test run a second time",
-                        "50k after 5,000 more updates with the learning rate falling to zero"],
-              frameon=False, fontsize=7.8, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.13),
-              handlelength=1.6, columnspacing=1.4)
+                        "50k after the cool-down, final weights", "the same, running average of the weights"],
+              frameon=False, fontsize=7.8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.13),
+              handlelength=1.6, columnspacing=1.2, handletextpad=0.4)
     save(fig, "fig_lottery")
 
 
