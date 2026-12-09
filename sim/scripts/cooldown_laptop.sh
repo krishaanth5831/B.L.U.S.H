@@ -47,23 +47,29 @@ LOGF=${LOGF:-200}
 #   L758): 0.999 averages over about the last 1,000 updates. Unset = lerobot's warm-up schedule (about the last 600
 #   updates after 5k).
 WARMUP=${WARMUP:-0}; EMA_DECAY=${EMA_DECAY:-}
+# LR = the rate the cool-down starts from (after the warm-up) and the optimizer's rate. 3e-5 = the recipe's, so the
+# default changes nothing. Added 2026-12-09 for the v9 rate experiments: a training run at another rate cools down
+# from that rate (outputs/notes/2026-12-09_v9_rates/README.md). A different batch order goes in through
+# EXTRA="--seed=N" (lerobot's default seed is 1000, which every cool-down before 2026-12-09 used).
+LR=${LR:-3e-5}
 EXTRA=${EXTRA:-}; EXTRA_Q=""; for w in $EXTRA; do EXTRA_Q+=" $(printf '%q' "$w")"; done
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+WORK=${WORK:-$REPO}                  # where outputs/ lives and lerobot-train runs (train_laptop.sh's note on WORK)
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"
-[[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
+[[ -e $WORK/outputs/train/$RUN ]] && { echo "$WORK/outputs/train/$RUN exists"; exit 1; }
 echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
 [[ -e $FROM/model.safetensors ]] || { echo "no model.safetensors in $FROM"; exit 1; }
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H cool-down $RUN" \
-  bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  bash -c "$ENV && cd $WORK && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONPATH=$REPO/sim/plugin \
     LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && lerobot-train \
     --policy.path=$FROM --policy.device=cuda --policy.push_to_hub=false \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
-    --use_policy_training_preset=false --optimizer.type=adamw --optimizer.lr=3e-5 --optimizer.weight_decay=1e-4 \
+    --use_policy_training_preset=false --optimizer.type=adamw --optimizer.lr=$LR --optimizer.weight_decay=1e-4 \
     --optimizer.grad_clip_norm=10 --scheduler.type=cosine_decay_with_warmup --scheduler.num_warmup_steps=$WARMUP \
-    --scheduler.num_decay_steps=$DECAY --scheduler.peak_lr=3e-5 --scheduler.decay_lr=0 --ema.enable=true${EMA_DECAY:+ --ema.decay=$EMA_DECAY} \
+    --scheduler.num_decay_steps=$DECAY --scheduler.peak_lr=$LR --scheduler.decay_lr=0 --ema.enable=true${EMA_DECAY:+ --ema.decay=$EMA_DECAY} \
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=$LOGF --wandb.enable=false \
     --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
-echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate 3e-5 -> 0 over $DECAY scheduler steps (warm-up $WARMUP), EMA on${EMA_DECAY:+ (constant $EMA_DECAY)}"
+echo "started $U: $UPDATES updates = $STEPS loop steps from $FROM, rate $LR -> 0 over $DECAY scheduler steps (warm-up $WARMUP), EMA on${EMA_DECAY:+ (constant $EMA_DECAY)}"
