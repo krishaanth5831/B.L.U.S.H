@@ -104,7 +104,7 @@
   },
 
   "both_lists_200": {
-    "source": "Table 7 (a table, not a chart). Policy alone, 100 actions per plan, heldout_v5 + heldout_v7 (200 scenes). Scores: reports/Where v7 fails and the v8 plan.md ('100 new scenes'; item 1 table; item 2 'Result, 3 Dec 23:38'; item 3 'Result, 3 Dec'); reports/Policy generalisation and recovery.md (table under 'Seven runs', section 'Stage A'); per-list scores of the T4 runs as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py; the cool-down from 50k and the repeat training (seed 2000) from outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 00:09 to 05:49). 'only_it' / 'only_v7' / 'p' are against v7's 20k checkpoint, recomputed from the per-scene logs on 2026-12-09 by outputs/notes/2026-12-08_v9_stageA/paper_pairs.py (same file, results log 12-09 00:55).",
+    "source": "Table 7 (a table, not a chart). Policy alone, 100 actions per plan, heldout_v5 + heldout_v7 (200 scenes). Scores: reports/Where v7 fails and the v8 plan.md ('100 new scenes'; item 1 table; item 2 'Result, 3 Dec 23:38'; item 3 'Result, 3 Dec'); reports/Policy generalisation and recovery.md (table under 'Seven runs', section 'Stage A'); per-list scores of the T4 runs as printed by outputs/notes/2026-12-04_v8_colab/compare_v7_200.py; the cool-down from 50k and the repeat training (seed 2000) from outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 00:09 to 05:49); the repeat's 18k and 22k saves and its two cool-downs from outputs/notes/2026-12-08_v9_stageB/README.md (results log, 12-09 06:20 to 10:50). 'only_it' / 'only_v7' / 'p' are against v7's 20k checkpoint, recomputed from the per-scene logs on 2026-12-09 by outputs/notes/2026-12-08_v9_stageA/paper_pairs.py (same file, results log 12-09 00:55).",
     "rows": [
       {"key": "v6b64", "label": "v6 · 1,398 episodes, A100", "ckpt": "20k", "v5": 57, "v7": 59, "both": 116, "only_it": 37, "only_v7": 43, "p": 0.58},
       {"key": "v7", "label": "v7 · 1,998 episodes, laptop", "ckpt": "20k", "v5": 62, "v7": 60, "both": 122},
@@ -116,9 +116,13 @@
       {"key": "v7t4_50k", "label": "the same run", "ckpt": "50k", "v5": 29, "v7": 38, "both": 67, "only_it": 27, "only_v7": 82, "p": 1.3e-07},
       {"key": "cool50k", "label": "that 50k + cool-down, final weights", "ckpt": "50k + 5k", "v5": 56, "v7": 60, "both": 116, "only_it": 32, "only_v7": 38, "p": 0.55},
       {"key": "cool50k_avg", "label": "the same cool-down, running average", "ckpt": "50k + 5k", "v5": 63, "v7": 59, "both": 122, "only_it": 36, "only_v7": 36, "p": 1.0},
-      {"key": "repeat_19k", "label": "v7's recipe again, seed 2000, laptop", "ckpt": "19k", "v5": 62, "v7": 56, "both": 118, "only_it": 37, "only_v7": 41, "p": 0.73},
+      {"key": "repeat_18k", "label": "v7's recipe again, seed 2000, laptop", "ckpt": "18k", "v5": 33, "v7": 39, "both": 72, "only_it": 31, "only_v7": 81, "p": 2.5e-06},
+      {"key": "repeat_19k", "label": "the same run", "ckpt": "19k", "v5": 62, "v7": 56, "both": 118, "only_it": 37, "only_v7": 41, "p": 0.73},
       {"key": "repeat_20k", "label": "the same run", "ckpt": "20k", "v5": 26, "v7": 37, "both": 63, "only_it": 21, "only_v7": 80, "p": 2.7e-09},
-      {"key": "repeat_21k", "label": "the same run", "ckpt": "21k", "v5": 37, "v7": 41, "both": 78, "only_it": 21, "only_v7": 65, "p": 2.2e-06}
+      {"key": "repeat_21k", "label": "the same run", "ckpt": "21k", "v5": 37, "v7": 41, "both": 78, "only_it": 21, "only_v7": 65, "p": 2.2e-06},
+      {"key": "repeat_22k", "label": "the same run", "ckpt": "22k", "v5": 53, "v7": 58, "both": 111, "only_it": 30, "only_v7": 41, "p": 0.24},
+      {"key": "repeat_cool20k", "label": "its 20k + cool-down, final weights", "ckpt": "20k + 5k", "v5": 50, "v7": 54, "both": 104, "only_it": 35, "only_v7": 53, "p": 0.069},
+      {"key": "repeat_cool19k", "label": "its 19k + cool-down, final weights", "ckpt": "19k + 5k", "v5": 48, "v7": 48, "both": 96, "only_it": 30, "only_v7": 56, "p": 0.0067}
     ],
     "note": "step1, cool20k and cool50k share 84 / 32 / 38 / 46 against v7 by coincidence: they differ from one another on 68 to 88 of the 200 scenes (paper_pairs.py).",
     "replanning_every_25": {"source": "reports/Where v7 fails and the v8 plan.md, item 1 table and item 2 'After the fact, 4 Dec 00:21'", "v7": 94, "step1": 113, "v8": 61}
@@ -158,17 +162,36 @@
   },
 
   "repeat_v7_laptop_seed2000_200": {
-    "source": "Run act_teacher_v7s5b64_seed2000: v7's laptop recipe and data with seed 2000 instead of 1000, 22k updates, a save every 1k (the first run saved every 5k and was resumed once from its 10k save). Policy alone, heldout_v5 + heldout_v7. outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 04:45 to 05:49), readout read_night.py, pairs paper_pairs.py; weight distances by outputs/notes/2026-12-08_v9_stageB/dist.py. Text and Table 7 only, no chart yet.",
+    "source": "Run act_teacher_v7s5b64_seed2000: v7's laptop recipe and data with seed 2000 instead of 1000, 22k updates, a save every 1k (the first run saved every 5k and was resumed once from its 10k save). Policy alone, heldout_v5 + heldout_v7. 19k to 21k: outputs/notes/2026-12-08_v9_stageA/README.md (results log, 12-09 04:45 to 05:49), readout read_night.py. 18k and 22k: outputs/notes/2026-12-08_v9_stageB/README.md (results log, 12-09 06:20 and 06:51), readout read_step4.py. Stage B's first step (two cool-downs, three averages of five saves; results log of the same README, 12-09 10:18 to the readout at 'ALL DONE'), readout read_step4.py 20 19. Pairs: outputs/notes/2026-12-08_v9_stageA/paper_pairs.py; weight distances by outputs/notes/2026-12-08_v9_stageB/dist.py. Chart: fig_repeat.",
     "scenes": 200,
-    "steps_k": [19, 20, 21],
-    "success": [118, 63, 78],
-    "first_list": [62, 26, 37],
-    "second_list": [56, 37, 41],
-    "failed_never_cut": [49, 75, 72],
-    "failed_cut_then_lost": [18, 57, 36],
-    "failed_held_not_delivered": [15, 5, 14],
-    "scenes_with_a_different_result": {"19k_vs_20k": 97, "20k_vs_21k": 81, "19k_vs_21k": 70},
+    "steps_k": [18, 19, 20, 21, 22],
+    "success": [72, 118, 63, 78, 111],
+    "first_list": [33, 62, 26, 37, 53],
+    "second_list": [39, 56, 37, 41, 58],
+    "failed_never_cut": [68, 49, 75, 72, 51],
+    "failed_cut_then_lost": [51, 18, 57, 36, 26],
+    "failed_held_not_delivered": [9, 15, 5, 14, 12],
+    "scenes_with_a_different_result": {"18k_vs_19k": 102, "19k_vs_20k": 97, "20k_vs_21k": 81, "21k_vs_22k": 79, "19k_vs_21k": 70, "18k_vs_22k": 103},
+    "scenes_solved_at_n_of_the_five_saves": {"5": 7, "4": 33, "3": 49, "2": 43, "1": 42, "0": 26},
     "weight_distance": {"19k_to_20k": 3.05, "20k_to_21k": 2.98, "19k_to_21k": 4.21, "18k_to_22k": 6.20, "weights_size": 355.4},
+    "cooldowns_note": "Stage B, first step. Two cool-downs of 5,000 updates (a 500-update warm-up, rate 3e-5 to 0, running average on), from the lowest (20k) and the highest (19k) of the five raw saves. lerobot's default seed in both: the same batches in the same order. Tested on their final weights; their running averages (0.06 away) were not tested.",
+    "cooldowns": [
+      {"from_k": 20, "updates_k": 5, "success": 104, "first_list": 50, "second_list": 54, "every_fruit_in_the_crate": 93, "failed_never_cut": 34, "failed_cut_then_lost": 45, "failed_held_not_delivered": 17, "against_its_start": {"gained": 56, "lost": 15, "p": 1e-06}, "against_v7_laptop_20k": {"only_it": 35, "only_v7": 53, "p": 0.069}},
+      {"from_k": 19, "updates_k": 5, "success": 96, "first_list": 48, "second_list": 48, "every_fruit_in_the_crate": 90, "failed_never_cut": 40, "failed_cut_then_lost": 49, "failed_held_not_delivered": 15, "against_its_start": {"gained": 30, "lost": 52, "p": 0.02}, "against_v7_laptop_20k": {"only_it": 30, "only_v7": 56, "p": 0.0067}}
+    ],
+    "cooldown_ends_scene_by_scene": {"both": 79, "only_from_20k": 25, "only_from_19k": 17, "neither": 79, "p": 0.28},
+    "averages_of_five_note": "The plain average of the weights of five neighbouring raw saves, no training. The single saves inside 8k to 12k and 13k to 17k were not tested.",
+    "averages_of_five": [
+      {"from_k": 8, "to_k": 12, "success": 61, "first_list": 25, "second_list": 36, "every_fruit_in_the_crate": 49, "failed_never_cut": 75, "failed_cut_then_lost": 60, "failed_held_not_delivered": 4, "against_v7_laptop_20k": {"only_it": 16, "only_v7": 77, "p": 9.6e-11}},
+      {"from_k": 13, "to_k": 17, "success": 67, "first_list": 35, "second_list": 32, "every_fruit_in_the_crate": 55, "failed_never_cut": 64, "failed_cut_then_lost": 60, "failed_held_not_delivered": 9, "against_v7_laptop_20k": {"only_it": 20, "only_v7": 75, "p": 1.2e-08}},
+      {"from_k": 18, "to_k": 22, "success": 117, "first_list": 58, "second_list": 59, "every_fruit_in_the_crate": 102, "failed_never_cut": 47, "failed_cut_then_lost": 26, "failed_held_not_delivered": 10, "against_v7_laptop_20k": {"only_it": 36, "only_v7": 41, "p": 0.65}}
+    ],
+    "average_18_22_against_the_cooldown_ends": {"from_20k": {"only_the_average": 32, "only_the_end": 19, "p": 0.092}, "from_19k": {"only_the_average": 39, "only_the_end": 18, "p": 0.0075}},
+    "average_18_22_against_average_08_12": {"only_18_22": 72, "only_08_12": 16, "p": 1.2e-09},
+    "average_18_22_against_average_13_17": {"only_18_22": 67, "only_13_17": 17, "p": 3.5e-08},
+    "average_13_17_against_average_08_12": {"only_13_17": 30, "only_08_12": 24, "p": 0.50},
+    "weight_distance_step4": {"end_from_20k_to_end_from_19k": 4.12, "end_from_20k_to_its_start": 3.89, "end_from_19k_to_its_start": 3.91, "end_from_20k_to_average_18_22": 4.00, "end_from_19k_to_average_18_22": 3.83, "average_18_22_to_its_five_members": [3.35, 2.32, 1.86, 2.31, 3.36], "each_end_to_its_running_average": 0.06, "first_to_last_save_of_a_window": {"8k_12k": 6.87, "13k_17k": 6.42, "18k_22k": 6.20}, "neighbouring_saves_in_each_window": 3.0},
+    "bars_written_before_the_tests": {"B1": "raw starts 118 and 63 (55 apart) -> finals 96 and 104 (8 apart, p 0.28): the starting save STOPS mattering after a cool-down.", "B2": "finals 96 and 104 against M 88 and X 118 (X - 10 = 108): part of the way.", "B3": "averages 8k..12k 61, 13k..17k 67, 18k..22k 117 (+56): more updates help.", "B4": "average 18k..22k 117 against the finals 96 and 104: the plain average and the cool-down differ."},
     "reference_v7_laptop_20k": 122
   }
 }

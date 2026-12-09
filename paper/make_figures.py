@@ -363,8 +363,94 @@ def fig_memorise():
     save(fig, "fig_memorise")
 
 
+# ---------------------------------------------------------------- 10. the repeat of v7's training: saves in a row
+def fig_repeat():
+    R = D["repeat_v7_laptop_seed2000_200"]
+    xs, ys = R["steps_k"], R["success"]
+    ref = R["reference_v7_laptop_20k"]
+    avgs = R["averages_of_five"]                # each: from_k, to_k, success (plain average of five saves' weights)
+    cools = R["cooldowns"]                      # each: from_k, updates_k, success (final weights)
+    green = "#3f6b4f"                           # the cool-down's colour in fig_lottery
+    white = {"facecolor": "white", "edgecolor": "none", "pad": 0.6}
+    dot = {"linestyle": "none", "marker": "o", "markersize": 6, "color": ACCENT, "markeredgecolor": "white",
+           "markeredgewidth": 1.3}
+    diamond = {"linestyle": "none", "marker": "D", "markersize": 6.5, "color": green, "markeredgecolor": "white",
+               "markeredgewidth": 1.3}
+    # two panels on one scale: the saves along the training with the averages, and the two cool-downs as
+    # before and after. One panel put the cool-downs' ends at 24k and 25k, and their arrows crossed the saves
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 3.45), sharey=True,
+                                 gridspec_kw={"width_ratios": [2.35, 1], "wspace": 0.05})
+
+    # ---- left: the saves, 1,000 updates apart, and the plain averages of five neighbouring saves
+    for a in avgs:      # a bar across the saves it averages. Its score sits over the bar's middle, or under it
+        ax.plot([a["from_k"], a["to_k"]], [a["success"]] * 2, color=CAT[0], linewidth=2.6, solid_capstyle="round",
+                zorder=1.5)                                    # where tested saves are drawn above the bar
+        under = any(a["from_k"] <= x <= a["to_k"] for x in xs)
+        ax.annotate(str(a["success"]), ((a["from_k"] + a["to_k"]) / 2, a["success"]), xytext=(0, -12 if under else 5),
+                    textcoords="offset points", ha="center", fontsize=8.2, color=INK, bbox=white)
+    ax.plot(xs, ys, color=INK2, linewidth=1.3, zorder=2.5, solid_joinstyle="round")
+    ax.plot(xs, ys, zorder=4, **dot)
+    for i, (x, y) in enumerate(zip(xs, ys)):
+        lo = ys[i - 1] if i else None
+        hi = ys[i + 1] if i + 1 < len(ys) else None
+        if i + 1 == len(ys):                                   # the last save: its number beside it, clear of the bar
+            off, ha = (8, -3), "left"
+        elif all(n is None or y < n for n in (lo, hi)):        # a local low: its number under the dot
+            off, ha = (0, -13), "center"
+        else:
+            off, ha = (0, 7), "center"
+        ax.annotate(str(y), (x, y), xytext=off, textcoords="offset points", ha=ha, fontsize=8.2, color=INK,
+                    bbox=white)
+    # the first training has one tested save, at 20k: a single mark, not a level
+    ax.plot([20], [ref], linestyle="none", marker="s", markersize=5.6, color=MUTED, markeredgecolor="white",
+            markeredgewidth=1.3, zorder=4)
+    ax.annotate(str(ref), (20, ref), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=8.2,
+                color=INK2, bbox=white)
+    left = min([xs[0]] + [a["from_k"] for a in avgs])
+    ax.set_xlim(left - 0.9, xs[-1] + 1.5)
+    ticks = sorted(set(range(left, xs[0], 2)) | set(xs))
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{t}k" for t in ticks], fontsize=7.2)
+    ax.set_xlabel("Training updates at the checkpoint")
+    ax.set_ylabel("Successes out of 200 scenes")
+    grid_y(ax)
+
+    # ---- right: each cool-down, from the save it started at to its end
+    for c in cools:
+        y0, y1 = ys[xs.index(c["from_k"])], c["success"]
+        bx.plot([0, 1], [y0, y1], color=green, linewidth=1.3, alpha=0.8, zorder=2, solid_capstyle="round")
+        bx.plot([0], [y0], zorder=4, **dot)
+        bx.plot([1], [y1], zorder=4, **diamond)
+        bx.annotate(f"{c['from_k']}k save: {y0}", (0, y0), xytext=(-8, -3), textcoords="offset points", ha="right",
+                    fontsize=8.2, color=INK, bbox=white)
+        bx.annotate(str(y1), (1, y1), xytext=(8, -3), textcoords="offset points", ha="left", fontsize=8.6,
+                    fontweight="bold", color=INK, bbox=white)
+    bx.set_xlim(-1.5, 1.5)               # room on the left for "19k save: 118", on the right for the end's number
+    bx.set_xticks([0, 1])
+    bx.set_xticklabels(["the save", "after the\ncool-down"], fontsize=7.2)
+    bx.set_xlabel("Two cool-downs of 5,000 updates")
+    bx.tick_params(axis="y", length=0)
+    grid_y(bx)
+    fig.align_xlabels((ax, bx))          # the right panel's tick labels take two lines
+
+    vals = ys + [ref] + [a["success"] for a in avgs] + [c["success"] for c in cools]
+    ax.set_ylim(min(45, min(vals) - 18), 142)
+    ax.set_yticks([t for t in (20, 40, 60, 80, 100, 120, 140) if t > ax.get_ylim()[0]])
+    handles = [plt.Line2D([], [], color=INK2, linewidth=1.3, marker="o", markersize=6, markerfacecolor=ACCENT,
+                          markeredgecolor="white", markeredgewidth=1.3),
+               plt.Line2D([], [], linestyle="none", marker="s", markersize=5.6, color=MUTED,
+                          markeredgecolor="white", markeredgewidth=1.3),
+               plt.Line2D([], [], color=CAT[0], linewidth=2.6, solid_capstyle="round"),
+               plt.Line2D([], [], **diamond)]
+    names = ["save of the second training", "the first training's 20k save", "plain average of five saves",
+             "after a cool-down, final weights"]
+    fig.legend(handles, names, frameon=False, fontsize=7.8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.0),
+               handlelength=1.6, columnspacing=1.2, handletextpad=0.4)
+    save(fig, "fig_repeat")
+
+
 FIGURES = [fig_onelayout, fig_progress, fig_checkpoints, fig_buckets, fig_lastlook, fig_step0,
-           fig_v8, fig_lottery, fig_memorise]
+           fig_v8, fig_lottery, fig_memorise, fig_repeat]
 
 if __name__ == "__main__":
     wanted = set(sys.argv[1:])
