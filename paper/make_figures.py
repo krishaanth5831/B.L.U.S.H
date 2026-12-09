@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Draw the paper's charts from data/results.json into figures/ (PNG for the page and for Substack, SVG for print).
 
-    conda run -n lerobot-mj4 python paper/make_figures.py
+    conda run -n lerobot-mj4 python paper/make_figures.py              # all charts
+    conda run -n lerobot-mj4 python paper/make_figures.py fig_lottery  # only the named ones
 
 Light work only: matplotlib, no simulator. Every number comes from data/results.json, which names its source file.
 """
 import json
 import math
 import pathlib
+import sys
 
 import matplotlib
 
@@ -217,10 +219,150 @@ def fig_onelayout():
     save(fig, "fig_onelayout")
 
 
+# ---------------------------------------------------------------- 7. v8: where the failures moved (200 scenes)
+def fig_v8():
+    V = D["v8_outcomes_200"]
+    order = [("v7", "v7"), ("step 1", "step 1: v7 without\nthe back-off rescues"), ("v8", "v8: step 1 + 313\nslide-in rescues")]
+    colors = ["#3f6b4f"] + CAT[:4]
+    short = ["Success", "Never cut", "Lost at the cut", "Lost later", "Fruit off / wrong cut"]
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 2.55), gridspec_kw={"width_ratios": [1.75, 1], "wspace": 0.3})
+    # left: what happened in each of the 200 scenes ("never cut" = closed beside the stalk + never closed)
+    for yi, (k, _) in enumerate(order[::-1]):
+        v = V["rows"][k]
+        vals = [v[0], v[1] + v[2], v[3], v[4], v[5]]
+        left = 0
+        for j, x in enumerate(vals):
+            ax.barh(yi, x, left=left, height=0.58, color=colors[j], edgecolor="white", linewidth=1.5, zorder=2)
+            if x >= 9:
+                ax.text(left + x / 2, yi, str(x), ha="center", va="center", fontsize=8,
+                        color="white" if j in (0, 1) else INK)
+            left += x
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels([lab for _, lab in order[::-1]], fontsize=8.2, color=INK2)
+    ax.set_xlim(0, 200)
+    ax.set_xticks([0, 50, 100, 150, 200])
+    ax.set_xlabel("Scenes out of 200 (both lists)")
+    ax.spines["left"].set_visible(False)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in colors]
+    fig.legend(handles, short, frameon=False, fontsize=7.4, ncol=5, loc="upper left",
+               bbox_to_anchor=(0.0, 1.07), handlelength=1.0, columnspacing=1.0, handletextpad=0.5)
+    # right: success by half of the row, in percent of that half's scenes
+    H = V["halves"]
+    groups = [("near", H["near_scenes"], "near half\n(110 scenes)"), ("crate", H["crate_scenes"], "half by the crate\n(90 scenes)")]
+    shade = {"v7": "#b9b3a7", "step 1": ACCENT_LIGHT, "v8": ACCENT}
+    w = 0.25
+    for gi, (g, n, _) in enumerate(groups):
+        for bi, (k, _) in enumerate(order):
+            x = gi + (bi - 1) * (w + 0.03)
+            pct = 100 * H[k][g] / n
+            bx.bar(x, pct, width=w, color=shade[k], zorder=2)
+            bx.text(x, pct + 2.5, str(H[k][g]), ha="center", fontsize=7.6, color=INK)
+    bx.set_xticks(range(len(groups)))
+    bx.set_xticklabels([lab for _, _, lab in groups], fontsize=7.8)
+    bx.legend([plt.Rectangle((0, 0), 1, 1, color=shade[k]) for k, _ in order], [k for k, _ in order],
+              frameon=False, fontsize=7.4, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.24),
+              handlelength=1.0, columnspacing=1.0, handletextpad=0.5)
+    bx.set_ylim(0, 100)
+    bx.set_yticks([0, 25, 50, 75, 100])
+    bx.set_ylabel("Success, %")
+    grid_y(bx)
+    save(fig, "fig_v8")
+
+
+# ---------------------------------------------------------------- 8. one long run: the checkpoint lottery
+def fig_lottery():
+    T = D["t4_v7_checkpoints_200"]
+    xs, ys = T["steps_k"], T["success"]
+    ref = T["reference_v7_laptop_20k"]
+    cool = T["cooldown_from_50k"]
+    xc = xs[-1] + cool["updates_k"]
+    fig, ax = plt.subplots(figsize=(7.4, 3.3))
+    ax.axhline(ref, color=MUTED, linewidth=0.9, linestyle=(0, (3, 3)), zorder=1)
+    ax.text(41.2, ref + 2.2, f"v7 trained on the laptop, 20k: {ref}", fontsize=7.6, color=MUTED)
+    ax.plot(xs, ys, color=INK2, linewidth=1.3, zorder=2, solid_joinstyle="round")
+    ax.plot(xs, ys, linestyle="none", marker="o", markersize=6, color=ACCENT, markeredgecolor="white",
+            markeredgewidth=1.3, zorder=4)
+    twice = {int(k): v for k, v in T["second_run"].items()}
+    for i, (x, y) in enumerate(zip(xs, ys)):
+        lo = ys[i - 1] if i else None
+        hi = ys[i + 1] if i + 1 < len(ys) else None
+        below = all(n is None or y < n for n in (lo, hi))       # a local low: label under the dot
+        if x in twice:                                          # keep clear of the second-run dot on the right
+            falling = lo is not None and lo > y                 # the line arrives from the upper left
+            off, ha = ((-4, -13), "center") if below or falling else ((-6, 6), "right")
+            ax.annotate(str(y), (x, y), xytext=off, textcoords="offset points", ha=ha, fontsize=8.2, color=INK)
+        else:
+            ax.annotate(str(y), (x, y), xytext=(0, -12 if below else 7), textcoords="offset points",
+                        ha="center", fontsize=8.2, color=INK,
+                        bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})   # 118 sits on the 122 line
+    # the same test a second time: hollow dots, set a little to the right, with their own numbers
+    for x2, y2 in twice.items():
+        ax.plot([x2 + 0.5], [y2], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
+                markeredgecolor=INK2, markeredgewidth=1.2, zorder=3)
+        ax.annotate(str(y2), (x2 + 0.5, y2), xytext=(6, -3), textcoords="offset points", ha="left",
+                    fontsize=7.6, color=INK2)
+    # 50k after the cool-down
+    ax.annotate("", xy=(xc, cool["success"] - 2.5), xytext=(xs[-1] + 0.3, ys[-1] + 2.5),
+                arrowprops={"arrowstyle": "->", "color": "#3f6b4f", "linewidth": 1.4, "shrinkA": 2, "shrinkB": 2})
+    ax.plot([xc], [cool["success"]], linestyle="none", marker="D", markersize=6.5, color="#3f6b4f",
+            markeredgecolor="white", markeredgewidth=1.3, zorder=4)
+    ax.annotate(str(cool["success"]), (xc, cool["success"]), xytext=(8, -3), textcoords="offset points",
+                ha="left", fontsize=8.6, fontweight="bold", color=INK)
+    ax.set_xlim(28.6, 57.2)
+    ax.set_ylim(45, 142)
+    ax.set_yticks([60, 80, 100, 120, 140])
+    ax.set_xticks(xs + [xc])
+    ax.set_xticklabels(["30k", "33k", "34k", "35k", "36k", "37k", "40k", "50k", "50k + 5k\ncool-down"], fontsize=7.2)
+    ax.set_xlabel("Training updates at the checkpoint")
+    ax.set_ylabel("Successes out of 200 scenes")
+    grid_y(ax)
+    handles = [plt.Line2D([], [], color=INK2, linewidth=1.3, marker="o", markersize=6, markerfacecolor=ACCENT,
+                          markeredgecolor="white", markeredgewidth=1.3),
+               plt.Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
+                          markeredgecolor=INK2, markeredgewidth=1.2),
+               plt.Line2D([], [], linestyle="none", marker="D", markersize=6.5, color="#3f6b4f",
+                          markeredgecolor="white", markeredgewidth=1.3)]
+    ax.legend(handles, ["saved checkpoint", "the same test run a second time",
+                        "50k after 5,000 more updates with the learning rate falling to zero"],
+              frameon=False, fontsize=7.8, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.13),
+              handlelength=1.6, columnspacing=1.4)
+    save(fig, "fig_lottery")
+
+
+# ---------------------------------------------------------------- 9. memorising? the late checkpoint on scenes it trained on
+def fig_memorise():
+    M = D["memorising_test"]
+    groups = [("training", "240 scenes drawn from\nthe training episodes"), ("held_out", "200 held-out scenes")]
+    fig, ax = plt.subplots(figsize=(7.4, 2.7))
+    w = 0.2
+    for gi, (g, _) in enumerate(groups):
+        n = M[g]["scenes"]
+        for bi, (k, c) in enumerate((("35k", ACCENT_LIGHT), ("50k", ACCENT))):
+            x = gi + (bi - 0.5) * (w + 0.03)
+            pct = 100 * M[g][k] / n
+            ax.bar(x, pct, width=w, color=c, zorder=2)
+            ax.text(x, pct + 2, f"{M[g][k]}/{n}", ha="center", fontsize=8, color=INK)
+            ax.text(x, 3.5, k, ha="center", fontsize=7.6, color=INK if bi == 0 else "white")
+        ax.text(gi, 87, f"50k keeps {M[g]['50k'] / M[g]['35k']:.2f} of 35k's score", ha="center", fontsize=7.8,
+                color=INK2)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels([lab for _, lab in groups], fontsize=8.2)
+    ax.set_xlim(-0.75, 1.75)
+    ax.set_ylim(0, 96)
+    ax.set_yticks([0, 20, 40, 60, 80])
+    ax.set_ylabel("Success, %")
+    grid_y(ax)
+    save(fig, "fig_memorise")
+
+
+FIGURES = [fig_onelayout, fig_progress, fig_checkpoints, fig_buckets, fig_lastlook, fig_step0,
+           fig_v8, fig_lottery, fig_memorise]
+
 if __name__ == "__main__":
-    fig_onelayout()
-    fig_progress()
-    fig_checkpoints()
-    fig_buckets()
-    fig_lastlook()
-    fig_step0()
+    wanted = set(sys.argv[1:])
+    unknown = wanted - {f.__name__ for f in FIGURES}
+    if unknown:
+        sys.exit(f"unknown figure(s): {', '.join(sorted(unknown))}")
+    for f in FIGURES:
+        if not wanted or f.__name__ in wanted:
+            f()

@@ -235,3 +235,12 @@ footer.end { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--
 #lit tbody th { white-space: normal; }
 #lit table th:first-child { width: 22%; }
 #lit table td, #lit thead th:not(:first-child) { width: 39%; }
+
+/* question-and-answer tables (Table 5): fixed columns, the question may wrap */
+.tbl.qa table { table-layout: fixed; }
+.tbl.qa tbody th { white-space: normal; }
+.tbl.qa thead th:nth-child(1) { width: 20%; }
+.tbl.qa thead th:nth-child(2) { width: 24%; }
+.tbl.qa thead th:nth-child(3) { width: 33%; }
+.tbl.qa thead th:nth-child(4) { width: 23%; }
+td.nw { white-space: nowrap; }
