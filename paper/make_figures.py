@@ -370,6 +370,7 @@ def fig_repeat():
     ref = R["reference_v7_laptop_20k"]
     avgs = R["averages_of_five"]                # each: from_k, to_k, success (plain average of five saves' weights)
     cools = R["cooldowns"]                      # each: from_k, updates_k, success (final weights)
+    emas = {c["from_k"]: c["success"] for c in R["cooldowns_running_average"]}   # the same cool-downs' second copy
     green = "#3f6b4f"                           # the cool-down's colour in fig_lottery
     white = {"facecolor": "white", "edgecolor": "none", "pad": 0.6}
     dot = {"linestyle": "none", "marker": "o", "markersize": 6, "color": ACCENT, "markeredgecolor": "white",
@@ -377,9 +378,10 @@ def fig_repeat():
     diamond = {"linestyle": "none", "marker": "D", "markersize": 6.5, "color": green, "markeredgecolor": "white",
                "markeredgewidth": 1.3}
     # two panels on one scale: the saves along the training with the averages, and the two cool-downs as
-    # before and after. One panel put the cool-downs' ends at 24k and 25k, and their arrows crossed the saves
+    # before and after. One panel put the cool-downs' ends at 24k and 25k, and their arrows crossed the saves.
+    # The right panel got a third column on 10 Dec (the running averages), so it is wider than the first 2.35 : 1
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 3.45), sharey=True,
-                                 gridspec_kw={"width_ratios": [2.35, 1], "wspace": 0.05})
+                                 gridspec_kw={"width_ratios": [1.75, 1], "wspace": 0.05})
 
     # ---- left: the saves, 1,000 updates apart, and the plain averages of five neighbouring saves
     for a in avgs:      # a bar across the saves it averages. Its score sits over the bar's middle, or under it
@@ -415,25 +417,32 @@ def fig_repeat():
     ax.set_ylabel("Successes out of 200 scenes")
     grid_y(ax)
 
-    # ---- right: each cool-down, from the save it started at to its end
+    # ---- right: each cool-down, from the save it started at to its end. The end has two copies: the final weights
+    # and their running average. A dotted line joins them, because they are two readings of one end, not two steps
+    top = max(c["success"] for c in cools)
     for c in cools:
-        y0, y1 = ys[xs.index(c["from_k"])], c["success"]
+        y0, y1, y2 = ys[xs.index(c["from_k"])], c["success"], emas[c["from_k"]]
         bx.plot([0, 1], [y0, y1], color=green, linewidth=1.3, alpha=0.8, zorder=2, solid_capstyle="round")
+        bx.plot([1, 2], [y1, y2], color=green, linewidth=1.1, alpha=0.8, zorder=2, linestyle=(0, (1.2, 2.2)),
+                dash_capstyle="round")
         bx.plot([0], [y0], zorder=4, **dot)
-        bx.plot([1], [y1], zorder=4, **diamond)
+        bx.plot([1, 2], [y1, y2], zorder=4, **diamond)
         bx.annotate(f"{c['from_k']}k save: {y0}", (0, y0), xytext=(-8, -3), textcoords="offset points", ha="right",
                     fontsize=8.2, color=INK, bbox=white)
-        bx.annotate(str(y1), (1, y1), xytext=(8, -3), textcoords="offset points", ha="left", fontsize=8.6,
+        # the two final-weights numbers sit over the higher mark and under the lower one, clear of both lines
+        bx.annotate(str(y1), (1, y1), xytext=(0, 8) if y1 == top else (0, -14), textcoords="offset points",
+                    ha="center", fontsize=8.6, fontweight="bold", color=INK, bbox=white)
+        bx.annotate(str(y2), (2, y2), xytext=(8, -3), textcoords="offset points", ha="left", fontsize=8.6,
                     fontweight="bold", color=INK, bbox=white)
-    bx.set_xlim(-1.5, 1.5)               # room on the left for "19k save: 118", on the right for the end's number
-    bx.set_xticks([0, 1])
-    bx.set_xticklabels(["the save", "after the\ncool-down"], fontsize=7.2)
+    bx.set_xlim(-1.95, 2.75)             # room on the left for "19k save: 118", on the right for the end's number
+    bx.set_xticks([0, 1, 2])
+    bx.set_xticklabels(["the save", "final\nweights", "running\naverage"], fontsize=7.2)
     bx.set_xlabel("Two cool-downs of 5,000 updates")
     bx.tick_params(axis="y", length=0)
     grid_y(bx)
     fig.align_xlabels((ax, bx))          # the right panel's tick labels take two lines
 
-    vals = ys + [ref] + [a["success"] for a in avgs] + [c["success"] for c in cools]
+    vals = ys + [ref] + [a["success"] for a in avgs] + [c["success"] for c in cools] + list(emas.values())
     ax.set_ylim(min(45, min(vals) - 18), 142)
     ax.set_yticks([t for t in (20, 40, 60, 80, 100, 120, 140) if t > ax.get_ylim()[0]])
     handles = [plt.Line2D([], [], color=INK2, linewidth=1.3, marker="o", markersize=6, markerfacecolor=ACCENT,
@@ -443,7 +452,7 @@ def fig_repeat():
                plt.Line2D([], [], color=CAT[0], linewidth=2.6, solid_capstyle="round"),
                plt.Line2D([], [], **diamond)]
     names = ["save of the second training", "the first training's 20k save", "plain average of five saves",
-             "after a cool-down, final weights"]
+             "after a cool-down"]
     fig.legend(handles, names, frameon=False, fontsize=7.8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.0),
                handlelength=1.6, columnspacing=1.2, handletextpad=0.4)
     save(fig, "fig_repeat")
