@@ -111,6 +111,7 @@ import generate_truss as gt  # noqa: E402
 from cameras import CAM_IN_MODEL, RIG_FIXED  # noqa: E402
 import picture_store  # noqa: E402
 import plan_exec  # noqa: E402
+import v9_inputs  # noqa: E402
 import rescue  # noqa: E402
 import rrt  # noqa: E402
 import truss_ik  # noqa: E402
@@ -754,6 +755,21 @@ def main():
     elif a.n_action_steps is not None:
         over.update(temporal_ensemble_coeff=None, n_action_steps=a.n_action_steps)
     policy, pre, post, pcfg = load_policy(policy_path, device, meta, over)
+    # v9 (2026-12-09): a checkpoint trained through sim/scripts/train_v9.py carries a marker (blush_v9.json) that
+    # changes what the test gives the policy (a centre crop) and how its actions are played (offsets from the
+    # planning frame's joint reading). None = a checkpoint from before v9: nothing below changes for it.
+    # ⚠️ for_test exits when the checkpoint's own files say "v9 run" and the marker is missing or disagrees.
+    v9 = v9_inputs.for_test(policy_path, getattr(pcfg, "input_features", {}), features, meta.stats["action"])
+    v9_memo = {}                          # the joint reading of the frame the current plan was made from
+    print(v9_inputs.describe(v9), flush=True)
+    if v9 is not None and v9["settings"]["offsets"]:
+        # offsets are played by ACT's own queue only: one plan, then its actions in order, each plus the plan's reading
+        bad = [n for n, on in (("--ensemble", bool(a.ensemble)), ("--inference-delay", a.inference_delay is not None),
+                               ("--refine-aim", a.refine_aim is not None), ("--finisher", a.finisher is not None),
+                               ("--first-plan-steps", a.first_plan_steps is not None), ("--hybrid", a.hybrid),
+                               ("--unstretch", bool(a.unstretch)), ("--mc-dropout", bool(a.mc_dropout))) if on]
+        if bad or getattr(pcfg, "temporal_ensemble_coeff", None) is not None:
+            sys.exit(f"⚠️ this checkpoint plays offsets (its v9 marker): not built with {bad or 'temporal ensembling'}")
     infer = fix_inference(policy, a.unstretch, a.mc_dropout, a.fix_from) if (a.unstretch or a.mc_dropout) else None
     ex, ex_label = None, None             # --inference-delay / --refine-aim: plan_exec.Executor plays the chunks
     if a.inference_delay is not None or a.refine_aim is not None:
@@ -826,6 +842,9 @@ def main():
         elif a.finisher_n_action_steps is not None:
             fover.update(temporal_ensemble_coeff=None, n_action_steps=a.finisher_n_action_steps)
         finisher, fpre, fpost, fcfg = load_policy(fin_path, device, fmeta, fover)
+        if v9_inputs.for_test(fin_path, getattr(fcfg, "input_features", {}), fmeta.features,
+                              fmeta.stats["action"]) is not None:
+            sys.exit("⚠️ --finisher: a v9 checkpoint as the finisher is not built (its marker would be ignored)")
         fin_env = OBS_ENV_STATE in getattr(fcfg, "input_features", {})
         print(f"finisher {fin_path} ({fcfg.type}, trained on {fin_ds}) takes over at the hand-over; box + cut point as "
               f"numbers: {fin_env}; n_action_steps {getattr(fcfg, 'n_action_steps', None)}, temporal ensembling "
@@ -842,8 +861,11 @@ def main():
             frame[OBS_ENV_STATE] = env
         with torch.inference_mode():
             x = prepare_observation_for_inference(frame, device, gt.TASK, robot.name)
+            v9_ = v9 if pol is policy else None      # the finisher is never a v9 checkpoint (refused above)
             if ex_ is None:
-                act = pol.select_action(pre_(x))
+                # = post_(pol.select_action(pre_(x))); for a v9 checkpoint also its centre crop before, and the
+                # planning frame's joint reading added back after (v9_inputs.py). No marker: nothing else.
+                act = v9_inputs.select_action(pol, pre_, post_, x, v9_, v9_memo)
                 if first_plan["k"] is not None and pol is policy:
                     # --first-plan-steps: select_action has just planned (the queue was empty at the scene's start)
                     # and taken action 1; keep K - 1 more, drop the plan's later actions (deque.pop = newest end)
@@ -851,8 +873,8 @@ def main():
                     while len(q) > first_plan["k"] - 1:
                         q.pop()
                     first_plan["k"] = None
-                return make_robot_action(post_(act), features)
-            act = ex_.select_action(pre_(x), cut=cut)
+                return make_robot_action(act, features)
+            act = ex_.select_action(pre_(v9_inputs.centre(x, v9_)), cut=cut)
             if act is not None:
                 return make_robot_action(post_(act), features)
         # --inference-delay, a scene's first D frames: no plan has arrived yet, so the arm keeps the goals it holds
@@ -1024,6 +1046,7 @@ def main():
                   f"stalk {t_info['r'] * 2000:.1f} mm), box from {robot._box_info['source']}", flush=True)
             env = robot.env_state()
             policy.reset()
+            v9_memo.clear()
             if ex is not None:
                 ex.reset()
             fp_k = None                               # --first-plan-steps: this scene's K (0 = drawn from its seed)
@@ -1417,6 +1440,7 @@ def main():
             obs = robot.get_observation()
             env = robot.env_state()
             policy.reset()
+            v9_memo.clear()
             if ex is not None:
                 ex.reset()
             start = np.asarray(robot._present_norm(), float)
@@ -1490,7 +1514,8 @@ def main():
                            cmd_clipped=sum(r.get("cmd_clipped", 0) for r in results), clip_actions=a.clip_actions,
                            start_guard=a.start_guard, guard_fired=len(guards),
                            guard_fired_ok=sum(r["success"] for r in guards), pictures_through_encoder=store_same,
-                           img_scale=a.img_scale)   # the policy's pictures shrunk (--img-scale), None = full size
+                           img_scale=a.img_scale,   # the policy's pictures shrunk (--img-scale), None = full size
+                           v9=None if v9 is None else v9["spec"])   # the checkpoint's v9 marker, None = before v9
             if ex is not None:                         # v8 step 0: how the chunks were played
                 summary.update(inference_delay=a.inference_delay, refine_aim=a.refine_aim,
                                refine_mode=(a.refine_mode or "keep") if a.refine_aim is not None else None,
