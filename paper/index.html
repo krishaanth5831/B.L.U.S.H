@@ -738,7 +738,7 @@
       <tr><th>the same cool-down, running average</th><td>20k + 5k</td><td class="r">58</td><td class="r">53</td><td class="r">111</td><td class="r">42</td><td class="r">53</td><td class="r">0.30</td></tr>
       <tr><th>seed 2000, step 5 of the plan, final weights</th><td>20k + 5k</td><td class="r">42</td><td class="r">48</td><td class="r">90</td><td class="r">24</td><td class="r">56</td><td class="r nw">&lt; 0.001</td></tr>
       <tr><th>the same cool-down, running average</th><td>20k + 5k</td><td class="r">39</td><td class="r">49</td><td class="r">88</td><td class="r">26</td><td class="r">60</td><td class="r nw">&lt; 0.001</td></tr>
-      <tr><th>seed 2000, step 7 of the plan, running average †</th><td>20k + 5k</td><td class="r">49</td><td class="r">50</td><td class="r">99</td><td class="r">27</td><td class="r">50</td><td class="r">0.01</td></tr>
+      <tr><th>seed 2000, step 7, running average †</th><td>20k + 5k</td><td class="r">49</td><td class="r">50</td><td class="r">99</td><td class="r">27</td><td class="r">50</td><td class="r">0.01</td></tr>
     </tbody>
   </table></div>
   <div class="note">Three rows share the counts 32 and 38 by coincidence: they are different policies, which disagree with one another on 68 to 88 of the 200 scenes. The two rows at 128 share 69 and 59 by coincidence too, and differ on 84 scenes. Source: reports/Where v7 fails and the v8 plan.md; reports/Policy generalisation and recovery.md; the rows from the long run's cool-down down from outputs/notes/2026-12-08_v9_stageA/README.md, outputs/notes/2026-12-08_v9_stageB/README.md and outputs/notes/2026-12-09_v9_rates/README.md. The counts against v7 were recomputed from the per-scene logs on 9, 10 and 12 December. † Step 7 is read at 50 actions per plan (Table 8); this row is its running average played at 100, an extra look with no bar. Data: paper/data/results.json.</div>
@@ -748,7 +748,7 @@
 <div class="tbl wide">
   <div class="cap"><b>Table 8. Step 7 and its baseline, by actions played per plan.</b> 200 scenes, policy alone, current success rule. The baseline is the repeat training's cool-down from 20k, the same weights as in Table 7. "Only it" and "only the baseline" count the scenes step 7 solved and the matching copy of the baseline at the same plan length did not, and the other way round; p is the sign test on those.</div>
   <div class="scroll"><table>
-    <thead><tr><th>Policy</th><th class="r">Actions per plan</th><th class="r">First list</th><th class="r">Second list</th><th class="r">Both</th><th class="r">Only it</th><th class="r">Only the baseline</th><th class="r">p</th></tr></thead>
+    <thead><tr><th>Policy</th><th class="r">Actions<br>per plan</th><th class="r">First list</th><th class="r">Second list</th><th class="r">Both</th><th class="r">Only it</th><th class="r">Only the<br>baseline</th><th class="r">p</th></tr></thead>
     <tbody>
       <tr><th>the baseline's cool-down, final weights</th><td class="r">100</td><td class="r">50</td><td class="r">54</td><td class="r">104</td><td class="r">–</td><td class="r">–</td><td class="r">–</td></tr>
       <tr><th>the same cool-down, running average</th><td class="r">100</td><td class="r">55</td><td class="r">59</td><td class="r">114</td><td class="r">–</td><td class="r">–</td><td class="r">–</td></tr>

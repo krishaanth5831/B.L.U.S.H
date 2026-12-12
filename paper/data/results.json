@@ -134,7 +134,7 @@
       {"key": "lr1e4_cool20k_avg", "label": "the same cool-down, running average", "ckpt": "20k + 5k", "v5": 58, "v7": 53, "both": 111, "only_it": 42, "only_v7": 53, "p": 0.3},
       {"key": "step5_cool20k", "label": "seed 2000, step 5 of the plan, final weights", "ckpt": "20k + 5k", "v5": 42, "v7": 48, "both": 90, "only_it": 24, "only_v7": 56, "p": 0.00045},
       {"key": "step5_cool20k_avg", "label": "the same cool-down, running average", "ckpt": "20k + 5k", "v5": 39, "v7": 49, "both": 88, "only_it": 26, "only_v7": 60, "p": 0.00032},
-      {"key": "step7_cool20k_avg_n100", "label": "seed 2000, step 7 of the plan, running average", "ckpt": "20k + 5k", "v5": 49, "v7": 50, "both": 99, "only_it": 27, "only_v7": 50, "p": 0.012}
+      {"key": "step7_cool20k_avg_n100", "label": "seed 2000, step 7, running average", "ckpt": "20k + 5k", "v5": 49, "v7": 50, "both": 99, "only_it": 27, "only_v7": 50, "p": 0.012}
     ],
     "note": "step1, cool20k and cool50k share 84 / 32 / 38 / 46 against v7 by coincidence: they differ from one another on 68 to 88 of the 200 scenes (paper_pairs.py). v7t4_35k and lr6e5_cool20k_avg share 69 / 59 / 128 by coincidence too: they differ on 84 scenes.",
     "replanning_every_25": {"source": "reports/Where v7 fails and the v8 plan.md, item 1 table and item 2 'After the fact, 4 Dec 00:21'", "v7": 94, "step1": 113, "v8": 61}
