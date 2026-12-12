@@ -318,7 +318,7 @@ def fig_lottery():
     ax.set_ylim(45, 142)
     ax.set_yticks([60, 80, 100, 120, 140])
     ax.set_xticks(xs + [xc])
-    ax.set_xticklabels(["30k", "33k", "34k", "35k", "36k", "37k", "40k", "50k", "50k + 5k\ncool-down"], fontsize=7.2)
+    ax.set_xticklabels([f"{x}k" for x in xs] + ["50k + 5k\ncool-down"], fontsize=7.2)
     ax.set_xlabel("Training updates at the checkpoint")
     ax.set_ylabel("Successes out of 200 scenes")
     grid_y(ax)
@@ -366,7 +366,9 @@ def fig_memorise():
 # ---------------------------------------------------------------- 10. the repeat of v7's training: saves in a row
 def fig_repeat():
     R = D["repeat_v7_laptop_seed2000_200"]
-    xs, ys = R["steps_k"], R["success"]
+    xs, ys = R["steps_k"], R["success"]          # the five saves 18k..22k: the cool-downs start from two of them
+    early = R.get("single_saves_8k_to_17k")     # tested on 11 Dec: every save inside the two earlier averages
+    lx, ly = (early["steps_k"] + xs, early["success"] + ys) if early else (xs, ys)
     ref = R["reference_v7_laptop_20k"]
     avgs = R["averages_of_five"]                # each: from_k, to_k, success (plain average of five saves' weights)
     cools = R["cooldowns"]                      # each: from_k, updates_k, success (final weights)
@@ -380,25 +382,33 @@ def fig_repeat():
     # two panels on one scale: the saves along the training with the averages, and the two cool-downs as
     # before and after. One panel put the cool-downs' ends at 24k and 25k, and their arrows crossed the saves.
     # The right panel got a third column on 10 Dec (the running averages), so it is wider than the first 2.35 : 1
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 3.45), sharey=True,
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.4, 3.9 if early else 3.45), sharey=True,
                                  gridspec_kw={"width_ratios": [1.75, 1], "wspace": 0.05})
 
     # ---- left: the saves, 1,000 updates apart, and the plain averages of five neighbouring saves
     for a in avgs:      # a bar across the saves it averages. Its score sits over the bar's middle, or under it
         ax.plot([a["from_k"], a["to_k"]], [a["success"]] * 2, color=CAT[0], linewidth=2.6, solid_capstyle="round",
                 zorder=1.5)                                    # where tested saves are drawn above the bar
-        under = any(a["from_k"] <= x <= a["to_k"] for x in xs)
-        ax.annotate(str(a["success"]), ((a["from_k"] + a["to_k"]) / 2, a["success"]), xytext=(0, -12 if under else 5),
+        mid = (a["from_k"] + a["to_k"]) / 2
+        if a["from_k"] <= 20 <= a["to_k"]:      # the first training's 20k mark sits over this bar: number under it
+            at, under = mid, True
+        else:                                   # over the bar, at the save nearest the middle with no dot just above
+            free = [x for x in sorted(range(a["from_k"], a["to_k"] + 1), key=lambda x: abs(x - mid))
+                    if not any(abs(x2 - x) <= 0.5 and a["success"] - 5 <= y2 <= a["success"] + 20
+                               for x2, y2 in zip(lx, ly))]
+            at, under = (free[0], False) if free else (mid, True)
+        ax.annotate(str(a["success"]), (at, a["success"]), xytext=(0, -12 if under else 5),
                     textcoords="offset points", ha="center", fontsize=8.2, color=INK, bbox=white)
-    ax.plot(xs, ys, color=INK2, linewidth=1.3, zorder=2.5, solid_joinstyle="round")
-    ax.plot(xs, ys, zorder=4, **dot)
-    for i, (x, y) in enumerate(zip(xs, ys)):
-        lo = ys[i - 1] if i else None
-        hi = ys[i + 1] if i + 1 < len(ys) else None
-        if i + 1 == len(ys):                                   # the last save: its number beside it, clear of the bar
+    ax.plot(lx, ly, color=INK2, linewidth=1.3, zorder=2.5, solid_joinstyle="round")
+    ax.plot(lx, ly, zorder=4, **dot)
+    for i, (x, y) in enumerate(zip(lx, ly)):
+        lo = ly[i - 1] if i else None
+        hi = ly[i + 1] if i + 1 < len(ly) else None
+        if i + 1 == len(ly):                                   # the last save: its number beside it, clear of the bar
             off, ha = (8, -3), "left"
-        elif all(n is None or y < n for n in (lo, hi)):        # a local low: its number under the dot
-            off, ha = (0, -13), "center"
+        elif (all(n is None or y < n for n in (lo, hi))         # a local low: its number under the dot,
+              and not any(a["from_k"] <= x <= a["to_k"] and y - 15 <= a["success"] <= y for a in avgs)):
+            off, ha = (0, -13), "center"                       # unless an average's bar runs just under it
         else:
             off, ha = (0, 7), "center"
         ax.annotate(str(y), (x, y), xytext=off, textcoords="offset points", ha=ha, fontsize=8.2, color=INK,
@@ -408,9 +418,9 @@ def fig_repeat():
             markeredgewidth=1.3, zorder=4)
     ax.annotate(str(ref), (20, ref), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=8.2,
                 color=INK2, bbox=white)
-    left = min([xs[0]] + [a["from_k"] for a in avgs])
+    left = min([lx[0]] + [a["from_k"] for a in avgs])
     ax.set_xlim(left - 0.9, xs[-1] + 1.5)
-    ticks = sorted(set(range(left, xs[0], 2)) | set(xs))
+    ticks = sorted(set(range(left, lx[0], 2)) | set(lx))
     ax.set_xticks(ticks)
     ax.set_xticklabels([f"{t}k" for t in ticks], fontsize=7.2)
     ax.set_xlabel("Training updates at the checkpoint")
@@ -442,9 +452,9 @@ def fig_repeat():
     grid_y(bx)
     fig.align_xlabels((ax, bx))          # the right panel's tick labels take two lines
 
-    vals = ys + [ref] + [a["success"] for a in avgs] + [c["success"] for c in cools] + list(emas.values())
+    vals = ly + [ref] + [a["success"] for a in avgs] + [c["success"] for c in cools] + list(emas.values())
     ax.set_ylim(min(45, min(vals) - 18), 142)
-    ax.set_yticks([t for t in (20, 40, 60, 80, 100, 120, 140) if t > ax.get_ylim()[0]])
+    ax.set_yticks([t for t in (0, 20, 40, 60, 80, 100, 120, 140) if t > ax.get_ylim()[0]])
     handles = [plt.Line2D([], [], color=INK2, linewidth=1.3, marker="o", markersize=6, markerfacecolor=ACCENT,
                           markeredgecolor="white", markeredgewidth=1.3),
                plt.Line2D([], [], linestyle="none", marker="s", markersize=5.6, color=MUTED,
