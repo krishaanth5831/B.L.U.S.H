@@ -3,6 +3,7 @@
 
     python check_reset.py unit                 # no simulator: the stored window's bookkeeping, the seed plan's halves
     python check_reset.py legs                 # no simulator: the teacher's four reset legs, driven by a made-up arm
+    python check_reset.py draw                 # no simulator: the offsets' kinds, signs and sizes (truss_teacher.v9_draw)
     python check_reset.py read LOG [LOG ...]   # an attempt log of a --reset-at-stalk run: tables per kind and sign
     python check_reset.py part krish5831/<name> --plan seed_plan_v9/p00.jsonl   # a STORED part, from its files only
 
@@ -162,18 +163,62 @@ def cmd_unit(_a):
     sys.exit(1 if n_fail else 0)
 
 
+def cmd_draw(_a):
+    """truss_teacher.v9_draw over 20,000 (seed, draw) pairs: the shares of K7's yes of 2026-12-12 (half sideways, a
+    quarter short, a quarter turned; two thirds of the sideways ones out in the mouth, the pad side 3-6 mm), the size
+    ranges, the fixed sign of short, the same answer twice, and a refusal of an unknown kind. No simulator."""
+    import truss_teacher as tt
+    n_fail, n = 0, 20000
+
+    def check(ok, what):
+        nonlocal n_fail
+        n_fail += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    for kinds, want in ((("side", "turn", "short"), {"side": 0.50, "turn": 0.25, "short": 0.25}),
+                        (("side", "turn"), {"side": 2 / 3, "turn": 1 / 3})):
+        got = [tt.v9_draw(10_100_000 + i // 2, i % 2, kinds) for i in range(n)]
+        share = collections.Counter(k for k, _, _ in got)
+        for k, w in want.items():   # 0.015 = about 4.5 standard errors at n 20,000 (the widest, p 0.5: 0.0035)
+            check(abs(share[k] / n - w) < 0.015, f"kinds {kinds}: {k} {share[k] / n:.3f} (want {w:.3f})")
+        side = [(sg, sz) for k, sg, sz in got if k == "side"]
+        out = [sz for sg, sz in side if sg < 0]
+        pad = [sz for sg, sz in side if sg > 0]
+        check(abs(len(out) / len(side) - 2 / 3) < 0.015, f"kinds {kinds}: sideways out in the mouth "
+              f"{len(out) / len(side):.3f} of the sideways ones (want 0.667)")
+        check(min(out) >= 3.0 and max(out) <= 10.0, f"out in the mouth {min(out):.2f}-{max(out):.2f} mm (3-10)")
+        check(min(pad) >= 3.0 and max(pad) <= 6.0, f"pad side {min(pad):.2f}-{max(pad):.2f} mm (3-6)")
+        turn = [(sg, sz) for k, sg, sz in got if k == "turn"]
+        check(min(sz for _, sz in turn) >= 2.0 and max(sz for _, sz in turn) <= 5.0, "turn sizes within 2-5 deg")
+        check(abs(sum(sg > 0 for sg, _ in turn) / len(turn) - 0.5) < 0.02, "turn signs half each")
+        short = [(sg, sz) for k, sg, sz in got if k == "short"]
+        if short:
+            check(all(sg == 1.0 for sg, _ in short) and min(sz for _, sz in short) >= 3.0
+                  and max(sz for _, sz in short) <= 10.0, "short: sign always +1, 3-10 mm")
+    check(tt.v9_draw(10102774, 1, ("side", "turn", "short")) == tt.v9_draw(10102774, 1, ("side", "turn", "short")),
+          "the same seed and draw give the same offset")
+    try:
+        tt.v9_draw(1, 0, ("side", "wiggle"))
+        check(False, "an unknown kind is refused")
+    except tt.PlanError:
+        check(True, "an unknown kind is refused")
+    print("draw: all passed" if not n_fail else f"draw: {n_fail} FAILED")
+    sys.exit(1 if n_fail else 0)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("unit")
     sub.add_parser("legs")
+    sub.add_parser("draw")
     p = sub.add_parser("read")
     p.add_argument("logs", nargs="+", type=pathlib.Path)
     p = sub.add_parser("part")
     p.add_argument("repo_id")
     p.add_argument("--plan", type=pathlib.Path, default=None, help="the part's seed plan (its quota per half)")
     a = ap.parse_args()
-    {"unit": cmd_unit, "legs": cmd_legs, "read": cmd_read, "part": cmd_part}[a.cmd](a)
+    {"unit": cmd_unit, "legs": cmd_legs, "draw": cmd_draw, "read": cmd_read, "part": cmd_part}[a.cmd](a)
 
 
 def cmd_legs(_a):

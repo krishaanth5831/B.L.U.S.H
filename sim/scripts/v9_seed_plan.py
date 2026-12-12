@@ -2,6 +2,7 @@
 """Seed lists for v9 step 6's reset episodes (generate_truss.py --reset-at-stalk). Plain python3, no env, from sim/:
     python3 scripts/v9_seed_plan.py --crate 20 --near 10 --out seed_plan_v9/dry.jsonl          # a list, no quota
     python3 scripts/v9_seed_plan.py --episodes 25 --out seed_plan_v9/p00.jsonl                 # one part of 25
+    python3 scripts/v9_seed_plan.py --episodes 25 --crate 19 --near 14 --out seed_plan_v9/p01.jsonl   # seeds per half given
 Seeds come from dataset v6's census (seed_plan_v6/census.jsonl: fresh scenes built in the dataset's world) minus
 every seed a recording plan already lists (seed_plan_v6/p*.jsonl, seed_plan_v7/*.jsonl, seed_plan_v9/p*.jsonl) and
 the held-out lists. A dry-run list (seed_plan_v9/dry*.jsonl) stores nothing, so its scenes stay free for a recording.
@@ -39,8 +40,10 @@ def seeds_in(paths):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--episodes", type=int, default=0, help="a part: this many kept episodes, with a quota per half")
-    ap.add_argument("--crate", type=int, default=0, help="a plain list: this many crate-half seeds ...")
-    ap.add_argument("--near", type=int, default=0, help="... and this many near-half seeds (no quota line)")
+    ap.add_argument("--crate", type=int, default=0,
+                    help="a plain list: this many crate-half seeds ... (with --episodes: the crate-half seeds listed)")
+    ap.add_argument("--near", type=int, default=0,
+                    help="... and this many near-half seeds (no quota line; with --episodes: the near-half seeds listed)")
     ap.add_argument("--out", type=pathlib.Path, required=True)
     a = ap.parse_args()
     used = seeds_in(glob.glob(str(HERE / "seed_plan_v6" / "p*.jsonl"))
@@ -55,6 +58,11 @@ def main():
     if a.episodes:
         n_crate = round(CRATE_SHARE * a.episodes)
         want = {"crate": round(n_crate * OVERSUPPLY), "near": round((a.episodes - n_crate) * OVERSUPPLY)}
+        if a.crate or a.near:
+            # 2026-12-12 (K7's yes to the recording, two offsets per scene): the seeds listed per half are given, because
+            # a scene then yields up to 2 kept clips and OVERSUPPLY per episode would list more crate-half seeds than
+            # the census has left (339 unused on 2026-12-09). Seeds listed and never tried are lost to later parts.
+            want = {"crate": a.crate, "near": a.near}
         lines.append(json.dumps({"quota_half": {"crate": n_crate, "near": a.episodes - n_crate}}))
     else:
         want = {"crate": a.crate, "near": a.near}

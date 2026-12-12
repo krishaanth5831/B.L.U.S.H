@@ -19,14 +19,26 @@
 #                      2026-12-03 check's command), (b) the recorder's dry runs with noise, (c) the same with v7's
 #                      wobble. ⚠️ "SAME" only counts if the trace holds cuts and the dry runs kept scenes: both are
 #                      printed
-#   record             one stored part of 25: seed_plan_v9/p00.jsonl -> krish5831/blush_sim_teacher_v9_reset_trial.
-#                      From a FROZEN commit only (run the frozen tree's copy of this script)
+#   record NN          one stored part of 25: seed_plan_v9/pNN.jsonl -> krish5831/blush_sim_teacher_v9_reset_pNN,
+#                      two offsets per scene (DRAWS), then `check_reset.py part` on it (2026-12-12: K7's yes to the
+#                      recording; before, this stage wrote p00 into ..._v9_reset_trial with one offset per scene).
+#                      From a FROZEN commit only (run the frozen tree's copy of this script, NOTES=<main checkout's
+#                      notes folder> so the logs land there)
+#   parts A B          parts A..B (two digits) one after the other, each recorded and checked as `record`; stops at
+#                      the first part that fails either. However it ends (done, failed, stopped), it appends
+#                      "STEP 6 RECORDING ENDED" to $NOTES/lane_free.txt: the GPU queue's six F1 tests wait for that
+#                      line (queue2.txt, `waitfor`), so the recording stays the ONE simulator job beside a training.
+#                      LANE_FREE=<file> writes that line elsewhere (a wrapper that runs another side job afterwards
+#                      writes the real one itself: outputs/notes/2026-12-09_v9_step6/side_lane.sh)
+#                      A stop (KillSignal=SIGINT) lets the clip being saved finish (generate_truss.StopHold), then the
+#                      part is still checked before the runner ends
 # Every stage ends with a "<stage> done" line in its result.txt, with the unit's memory peak.
 # ⚠️ Recording writes a dataset under ~/.cache/huggingface/lerobot and refuses to overwrite one.
 set -uo pipefail
-STAGE=${1:?stage: smoke | smokerec | dry | flagoff | record}
+STAGE=${1:?stage: smoke | smokerec | dry | flagoff | record NN | parts A B}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-OUT=$REPO/outputs/notes/2026-12-09_v9_step6/$STAGE
+NOTES=${NOTES:-$REPO/outputs/notes/2026-12-09_v9_step6}   # from a frozen copy: point it at the main checkout's
+OUT=$NOTES/$STAGE
 mkdir -p "$OUT"
 source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1
@@ -39,6 +51,24 @@ KINDS="side,turn,short"
 SWEEP='[{}, {"V9_ALIGN_X_MM": 1.0, "V9_ALIGN_Z_MM": 1.0, "V9_ALIGN_FRAMES": 3}]'
 LOGDIR=~/.cache/blush_sim/truss
 newest() { ls -t "$LOGDIR"/"$1"_*.jsonl 2>/dev/null | head -n 1; }
+# record_part NN: one stored part of the recording (K7's yes of 2026-12-12), then its check. 0 = both passed.
+record_part() {
+  local n=$1 id=blush_sim_teacher_v9_reset_p$1 out=$NOTES/record_p$1 rc rc2
+  mkdir -p "$out"
+  if [[ -e $HOME/.cache/huggingface/lerobot/krish5831/$id ]]; then
+    echo "record p$n: krish5831/$id exists already: not touched, part skipped as failed" >> "$out/result.txt"; return 1
+  fi
+  echo "record p$n: started $(date '+%a %H:%M:%S')" >> "$out/result.txt"
+  ( cd "$REPO/sim" && exec python -u generate_truss.py $RECIPE --reset-at-stalk --reset-draws "${DRAWS:-2}" \
+      --reset-kinds "${KINDS_REC:-$KINDS}" --seeds "$REPO/sim/seed_plan_v9/p$n.jsonl" --episodes 25 \
+      --repo-id "krish5831/$id" > "$out/run.log" 2>&1 ); rc=$?
+  echo "record p$n: exit $rc into krish5831/$id $(date '+%a %H:%M:%S'), memory peak so far $(peak) MB" >> "$out/result.txt"
+  cp "$(newest "$id")" "$out/attempts.jsonl" 2>/dev/null
+  ( cd "$REPO/sim" && exec python -u check_reset.py part "krish5831/$id" --plan "seed_plan_v9/p$n.jsonl" \
+      > "$out/part_check.txt" 2>&1 ); rc2=$?
+  echo "check p$n: exit $rc2: $(tail -n 1 "$out/part_check.txt")" >> "$out/result.txt"
+  [[ $rc = 0 && $rc2 = 0 ]]
+}
 # the unit's highest memory so far, MB (its own cgroup; "?" outside a unit)
 peak() { local c; c=/sys/fs/cgroup$(awk -F: '$1 == 0 {print $3}' /proc/self/cgroup)/memory.peak
          if [ -r "$c" ]; then echo $(( $(cat "$c") / 1048576 )); else echo "?"; fi; }
@@ -126,12 +156,23 @@ dry)
   done
   ;;
 record)
-  cd "$REPO/sim" && python -u generate_truss.py $RECIPE --reset-at-stalk --reset-draws "${DRAWS:-1}" \
-    --reset-kinds "${KINDS_REC:-$KINDS}" \
-    --seeds "$REPO/sim/seed_plan_v9/p00.jsonl" --episodes 25 \
-    --repo-id krish5831/blush_sim_teacher_v9_reset_trial > "$OUT/run.log" 2>&1
-  echo "record: exit $?" >> "$OUT/result.txt"
-  cp "$(newest blush_sim_teacher_v9_reset_trial)" "$OUT/attempts.jsonl"
+  export PYTHONPATH=$REPO/sim/plugin                    # this tree's plugin (a frozen copy's own)
+  record_part "${2:?part number, two digits}"
+  echo "record: parts check $?" >> "$OUT/result.txt"
+  ;;
+parts)
+  export PYTHONPATH=$REPO/sim/plugin
+  A=${2:?first part, two digits}; B=${3:?last part, two digits}; CUR=none; STOPPED=0
+  LANE_FREE=${LANE_FREE:-$NOTES/lane_free.txt}   # a wrapper that runs more after the recording points this elsewhere
+  trap 'echo "STEP 6 RECORDING ENDED $(date "+%a %H:%M:%S") (parts $A to $B, last part started: $CUR)" >> "$LANE_FREE"' EXIT
+  trap 'STOPPED=1' INT TERM          # a stop ends the runner only after the part's check (record_part goes on)
+  echo "parts $A to $B started $(date '+%a %H:%M:%S') from $REPO" >> "$OUT/result.txt"
+  for k in $(seq -w "$A" "$B"); do
+    CUR=$k
+    record_part "$k"; rc=$?
+    if (( STOPPED )); then echo "parts: stopped during part $k (its check is in record_p$k/)" >> "$OUT/result.txt"; exit 130; fi
+    if (( rc )); then echo "parts: part $k failed its recording or its check: stopping" >> "$OUT/result.txt"; exit 1; fi
+  done
   ;;
 *) echo "unknown stage $STAGE"; exit 2 ;;
 esac

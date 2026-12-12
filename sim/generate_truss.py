@@ -39,6 +39,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import sys
 import time
 
@@ -447,6 +448,36 @@ def jaw_point(robot):
         robot.info["trusses"][robot._tgt_k]["r"])
 
 
+class StopHold:
+    """A stop (SIGINT or SIGTERM) that lands while an episode is being saved waits until the episode and its log line
+    are written (v9 step 6, 2026-12-12, with K7's yes to the recording). ⚠️ Why: the stop tests of 2026-12-10
+    (outputs/notes/2026-12-09_v9_step6/README.md, try 5) found that lerobot writes a clip as rows, then the three
+    videos one after another, then the metadata row; a stop between the rows and the metadata row left the unfinished
+    clip's rows and one camera's frames in the shared files (a dirty part that check_reset.py part refuses).
+    hold() before save_episode, release() after the episode's log line: a stop held in between then raises
+    KeyboardInterrupt, and main()'s finally finalizes the dataset as for any other stop. Outside hold() nothing
+    changes: SIGINT raises at once, SIGTERM ends the process (units start with KillSignal=SIGINT). The encoder is
+    PyAV, in this process, so a held signal does not stop it (only Python code sees the signal)."""
+
+    def __init__(self):
+        self.got, self.old = None, {}
+
+    def hold(self):
+        self.got = None
+        self.old = {s: signal.signal(s, self._note) for s in (signal.SIGINT, signal.SIGTERM)}
+
+    def _note(self, signum, _frame):
+        self.got = signum
+        print(f"⏸ stop ({signal.Signals(signum).name}) held until this episode is saved", flush=True)
+
+    def release(self, raise_held=True):
+        for s, h in self.old.items():
+            signal.signal(s, h)
+        self.old = {}
+        if self.got is not None and raise_held:
+            raise KeyboardInterrupt(f"stop ({signal.Signals(self.got).name}) held until the episode was saved")
+
+
 def play(robot, plan, on_frame=None, realtime=False, noise=None, stalk_trace=False, window=None, on_window=None):
     """Plays a plan from the scene's start frame; returns (t0, Watch). realtime: paced at FPS (a window to watch).
     noise (--teacher): the arm executes noise(leg, label); on_frame gets the clean label, which the dataset records.
@@ -700,6 +731,7 @@ def main():
           f"attempt log {log_path}", flush=True)
     robot.connect()
     kept = dict(n=0, miss=0, hold=0)
+    stop = StopHold()                  # saves finish before a stop (StopHold)
     n_hold = max(1, round(a.hold_share * n_eps)) if a.hold_share > 0 else 0
     x0, x1 = ts.STEM_X
     bins = np.zeros(BALANCE_BINS, int)
@@ -826,23 +858,28 @@ def main():
             if not ok:
                 ds.clear_episode_buffer()
                 skip2(f"recorded pass: {why}"); continue
-            ds.save_episode(parallel_encoding=False)
-            if pg is not None:
-                pg.keep(ds.root, ds.meta.total_episodes - 1)
-            ep = kept["n"]
-            kept["n"] += 1
-            cells[rec["cell"]] += 1
-            halves[rec["half"]] += 1
-            bins[bin_of(rec["cut_x"])] += 1
-            # ⚠️ the state log's row 0 is the scene's start frame, which is NOT in the dataset: stored frame i is
-            # row i + 1 (in every other episode frame i is row i)
-            robot.extra = dict(episode_index=ep, dataset=ds.repo_id, scripted=dict(plan.meta), env_state=env.tolist(),
-                               reset=dict(draw=draw, state_row_of_frame0=1, frames=v9["frames"]))
-            r2.update(kept=True, reason="ok", episode_index=ep, part=ds.repo_id, env=env.round(4).tolist(),
-                      plan=dict(plan.meta), wall_s=round(time.time() - t_d, 1))
-            if not a.stalk_trace:
-                r2["plan"].pop("stalk_trace", None)
-            log.write(json.dumps(r2) + "\n"); log.flush()
+            stop.hold()                        # a stop now waits until the clip and its log line are written
+            try:
+                ds.save_episode(parallel_encoding=False)
+                if pg is not None:
+                    pg.keep(ds.root, ds.meta.total_episodes - 1)
+                ep = kept["n"]
+                kept["n"] += 1
+                cells[rec["cell"]] += 1
+                halves[rec["half"]] += 1
+                bins[bin_of(rec["cut_x"])] += 1
+                # ⚠️ the state log's row 0 is the scene's start frame, which is NOT in the dataset: stored frame i is
+                # row i + 1 (in every other episode frame i is row i)
+                robot.extra = dict(episode_index=ep, dataset=ds.repo_id, scripted=dict(plan.meta),
+                                   env_state=env.tolist(),
+                                   reset=dict(draw=draw, state_row_of_frame0=1, frames=v9["frames"]))
+                r2.update(kept=True, reason="ok", episode_index=ep, part=ds.repo_id, env=env.round(4).tolist(),
+                          plan=dict(plan.meta), wall_s=round(time.time() - t_d, 1))
+                if not a.stalk_trace:
+                    r2["plan"].pop("stalk_trace", None)
+                log.write(json.dumps(r2) + "\n"); log.flush()
+            finally:
+                stop.release()                 # a held stop raises KeyboardInterrupt here
             print(f"✅ episode {ep} ({kept['n']}/{n_eps}): seed {seed} reset {draw}, {note['kind']} "
                   f"{note.get('size_mm', note.get('size_deg'))}, {v9['frames']} frames, stalk at the start "
                   f"{v9['stalk0_mm']} mm, first command {v9['first_cmd_norm']} from the arm, neighbours moved "
@@ -1049,22 +1086,27 @@ def main():
                 skip(f"recording differs from the dry run: {why}"); continue
             # one camera after the other, in this process: lerobot's parallel encoding forks a worker per camera,
             # which took a part from 3.9 to 5.2 GB (2026-11-12), and the 6 GB caps killed 4 shards
-            ds.save_episode(parallel_encoding=False)
-            if pg is not None:
-                pg.keep(ds.root, ds.meta.total_episodes - 1)
-            ep = kept["n"]
-            kept["n"] += 1; kept["miss"] += miss; kept["hold"] += hold
-            cells["hold" if hold else rec["cell"]] += 1
-            if not hold:
-                bins[bin_of(rec["cut_x"])] += 1
-            robot.extra = dict(episode_index=ep, dataset=ds.repo_id, scripted=plan.meta, env_state=env.tolist())
-            rec.update(kept=True, reason="ok", episode_index=ep, part=ds.repo_id, wall_s=round(time.time() - t_try, 1))
-            if a.part_size > 0 and kept["n"] % a.part_size == 0 and kept["n"] < n_eps:
-                ds.finalize()
-                print(f"💾 part {ds.repo_id} finalized ({a.part_size} episodes)", flush=True)
-                part += 1
-                ds = new_part(part)
-            log.write(json.dumps(rec) + "\n"); log.flush()
+            stop.hold()                        # a stop now waits until the episode and its log line are written
+            try:
+                ds.save_episode(parallel_encoding=False)
+                if pg is not None:
+                    pg.keep(ds.root, ds.meta.total_episodes - 1)
+                ep = kept["n"]
+                kept["n"] += 1; kept["miss"] += miss; kept["hold"] += hold
+                cells["hold" if hold else rec["cell"]] += 1
+                if not hold:
+                    bins[bin_of(rec["cut_x"])] += 1
+                robot.extra = dict(episode_index=ep, dataset=ds.repo_id, scripted=plan.meta, env_state=env.tolist())
+                rec.update(kept=True, reason="ok", episode_index=ep, part=ds.repo_id,
+                           wall_s=round(time.time() - t_try, 1))
+                if a.part_size > 0 and kept["n"] % a.part_size == 0 and kept["n"] < n_eps:
+                    ds.finalize()
+                    print(f"💾 part {ds.repo_id} finalized ({a.part_size} episodes)", flush=True)
+                    part += 1
+                    ds = new_part(part)
+                log.write(json.dumps(rec) + "\n"); log.flush()
+            finally:
+                stop.release()                 # a held stop raises KeyboardInterrupt here
             m = plan.meta
             if hold:
                 print(f"✅ episode {ep} ({kept['n']}/{n_eps}): seed {seed}, HOLD (nothing ready) {m['seconds']} s, "
@@ -1076,7 +1118,11 @@ def main():
     finally:
         robot.disconnect()
         if ds is not None:
-            ds.finalize()
+            stop.hold()                        # a second stop must not cut the closing write (the parquet footer)
+            try:
+                ds.finalize()
+            finally:
+                stop.release(raise_held=False)     # ending anyway
         n = max(kept["n"], 1)
         mins = round((time.time() - t_start) / 60, 1)
         log.write(json.dumps(dict(summary=True, kept=kept["n"], attempts=attempts, miss=kept["miss"], hold=kept["hold"],

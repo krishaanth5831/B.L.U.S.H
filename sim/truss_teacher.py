@@ -193,7 +193,17 @@ V9_TURN_DEG = (2.0, 5.0)     # the plan's "±5°": here the jaw rolled about its
 V9_SHORT_MM = (3.0, 10.0)    # ⚠️ Claude's addition, NOT in the plan: the jaw backed out along the fingers (v7's
 #                              "short" direction); the policy's cut-then-lost closes start 3-8 mm short (notes 31-32)
 V9_KINDS = ("side", "turn")  # what add_reset draws from by default: the plan's two (the trial passes "short" too)
-V9_REST_S = 0.5              # reset_rest, guess (v7 held its offsets 0.4-0.9 s); the stalk's speed at the first
+# How often each kind is drawn, among the kinds asked for (renormalised over them). K7's yes of 2026-12-12 ~15:13
+# ("yes start recording") to Claude's proposal of 2026-12-10 00:40 (outputs/notes/2026-12-09_v9_step6/README.md):
+# half sideways, a quarter backed out, a quarter turned. Before that (the dry trial of 2026-12-09) every kind asked
+# for had the same share and both sideways signs half each.
+V9_KIND_SHARE = {"side": 0.50, "short": 0.25, "turn": 0.25}
+V9_SIDE_OUT_SHARE = 2 / 3    # of the sideways clips, the share with the jaw moved -x (the stalk out in the open mouth);
+#                              the rest press the fixed pad (+x). Same proposal
+V9_SIDE_PAD_MM = (3.0, 6.0)  # sizes of the pad-pressing sideways kind. The dry trial (2026-12-09) kept 5 of 5 asked
+#                              3.1-5.7 mm and 1 of 7 asked 6.0-9.8 mm (a joint stalls at its force limit, or the truss
+#                              is pushed away and never cut), and the stalk stops ~2.3 mm off whatever is asked
+V9_REST_S = 0.5             # reset_rest, guess (v7 held its offsets 0.4-0.9 s); the stalk's speed at the first
 #                              stored frame is logged (meta v9: stalk0_speed_mm_s)
 V9_TURN_DEG_S = 30.0         # pace of a turn, guess: 5 deg then takes as long as a 7 mm slide at CART_M_S
 V9_ALIGN_X_MM = 1.5          # the box that starts the close. Clean closes start within 1.5 mm in 95 % of episodes,
@@ -495,6 +505,29 @@ def add_self_check(chk, prefix="arm/"):
         return out
     chk.hits = hits
     return chk
+
+
+def v9_draw(seed, draw, kinds):
+    """v9 step 6: the kind, sign and size of reset number `draw` of the scene with this seed, drawn from the kinds
+    asked for with the shares of V9_KIND_SHARE (renormalised over them). Sideways: -1 (the stalk out in the open
+    mouth) with V9_SIDE_OUT_SHARE, else +1 (the fixed pad pressing, sizes V9_SIDE_PAD_MM). Short: always +1 (only
+    backed out: deeper would press the palm onto the stalk). Turn: either sign, half each. Size in mm, turn in deg.
+    No simulator: check_reset.py draw tallies it. ⚠️ Since 2026-12-12 a seed and draw give other offsets than in the
+    dry trial of 2026-12-09 (equal shares, both sideways signs half each, pad side up to 10 mm)."""
+    kinds = tuple(str(k) for k in kinds)
+    bad = [k for k in kinds if k not in V9_KIND_SHARE]
+    if bad or not kinds:
+        raise PlanError(f"v9 reset: unknown kind(s) {bad or kinds!r}")
+    rng = np.random.default_rng([int(seed), 0x7909, int(draw)])
+    share = np.array([V9_KIND_SHARE[k] for k in kinds], float)
+    kind = kinds[int(rng.choice(len(kinds), p=share / share.sum()))]
+    if kind == "turn":
+        sign = float(rng.choice([-1.0, 1.0]))
+        return kind, sign, float(rng.uniform(*V9_TURN_DEG))
+    if kind == "short":
+        return kind, 1.0, float(rng.uniform(*V9_SHORT_MM))
+    sign = -1.0 if rng.random() < V9_SIDE_OUT_SHARE else 1.0
+    return kind, sign, float(rng.uniform(*(V9_SIDE_MM if sign < 0 else V9_SIDE_PAD_MM)))
 
 
 class Leg:
@@ -1717,20 +1750,14 @@ class TrussTeacher(tx.TrussPlanner):
         cut pose, joint norm units), stalk_in_jaw_mm (what off_grip_mm would read there if the stalk stayed put),
         turned_deg (the gripper's rotation between the two poses) and lead_norm (the pace of reset_out and
         recentre_at_stalk, norm units per frame). PlanError when the arm has no pose for the drawn offset."""
-        rng = np.random.default_rng([int(self.info.get("seed", 0)), 0x7909, int(draw)])
-        kind = str(kinds[int(rng.integers(len(kinds)))])
-        sign = float(rng.choice([-1.0, 1.0]))
+        kind, sign, size = v9_draw(int(self.info.get("seed", 0)), int(draw), kinds)
         pt = truss_ik.cut_point_in_gripper(self.t["r"])
         o0, R0 = self.ik_free.fk(x_cut)
         out = dict(kind=kind, draw=int(draw), sign=sign)
         if kind == "turn":
-            size = float(rng.uniform(*V9_TURN_DEG))
             out.update(size_deg=round(size, 2), jaw_move_grip_mm=[0.0, 0.0, 0.0])
             q_off = self._roll_about_cut_point(x_cut, np.radians(sign * size), pt)
         elif kind in ("side", "short"):
-            size = float(rng.uniform(*(V9_SIDE_MM if kind == "side" else V9_SHORT_MM)))
-            if kind == "short":
-                out["sign"] = sign = 1.0       # only backed out: deeper would press the palm onto the stalk
             d_g = np.array([sign * size, 0.0, 0.0]) if kind == "side" else np.array([0.0, 0.0, size])
             out.update(size_mm=round(size, 2), jaw_move_grip_mm=d_g.round(2).tolist())
             q_off = self._move_cut_point(x_cut, R0 @ (d_g / 1000), pt)
