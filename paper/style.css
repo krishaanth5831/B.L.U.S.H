@@ -224,6 +224,7 @@ footer.end { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--
   h3, h4 { break-after: avoid; }
   figure, .tbl, .callout, .vhead, .abstract, .glance, ol.lessons > li, ol.refs > li, tr { break-inside: avoid; }
   #lit .tbl { break-inside: auto; }   /* 2026-12-12: the long reading tables may break between rows; kept whole, the first left page 30 half empty */
+  .tbl.long { break-inside: auto; }   /* 2026-12-13: Table 7 (33 rows after F1) may break between rows; kept whole, it left page 35 at 61 % */
   .tbl .scroll { overflow: visible; }
   a { color: inherit; text-decoration: none; }
   ol.refs a { color: var(--accent); }
