@@ -3,7 +3,7 @@
 # what they saved. It proves the plumbing, not the learning: a training (2 saves), a RESUME from its first save
 # (what sim/scripts/gpu_chain.sh does when a unit dies), a cool-down with the running average on, and the checks.
 #   bash sim/scripts/smoke_v9.sh            both specs (about 10 minutes on CPU)
-#   ONLY=step7 bash sim/scripts/smoke_v9.sh one of them
+#   ONLY=step7 bash sim/scripts/smoke_v9.sh one of them (step5, step7, step6)
 # Everything lands in outputs/train/_v9smoke_* (deleted first) and outputs/v9_smoke/. No GPU, no simulator:
 # ⚠️ safe to run beside a training (batch 2, one data worker), but run it under a memory cap all the same:
 #   systemd-run --user --unit=blush-v9-smoke --collect -p MemoryMax=3200M -p MemorySwapMax=0 bash sim/scripts/smoke_v9.sh
@@ -21,13 +21,14 @@ COMMON="--dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.v
   --policy.device=cpu --policy.push_to_hub=false --batch_size=2 --accelerator.gradient_accumulation.steps=2 \
   --num_workers=1 --log_freq=1 --wandb.enable=false --seed=2000"
 note() { echo; echo "=== $* ==="; }
-for pair in "step5 noenv,crop=0.9,clawaug=0,jointnoise=1" "step7 offsets"; do
+for pair in "step5 noenv,crop=0.9,clawaug=0,jointnoise=1" "step7 offsets" "step6 nearstalk=3"; do
   name=${pair%% *}; spec=${pair#* }
   [[ -n $ONLY && $ONLY != "$name" ]] && continue
   run=_v9smoke_$name; log=outputs/v9_smoke/$name
   rm -rf outputs/train/$run outputs/train/${run}_cool
   note "$name ($spec): a training of 4 loop steps, saves at 2 and 4"
-  V9=$spec V9_PROBE=$log.probe.pt V9_PROBE_N=16 python -u sim/scripts/train_v9.py $COMMON --policy.type=act --policy.dropout=0.0 \
+  probe_n=16; [[ $name == step6 ]] && probe_n=200     # step 6: 400 windows, enough to see the near share (check_v9 probe)
+  V9=$spec V9_PROBE=$log.probe.pt V9_PROBE_N=$probe_n python -u sim/scripts/train_v9.py $COMMON --policy.type=act --policy.dropout=0.0 \
     --policy.optimizer_lr=3e-5 --policy.optimizer_lr_backbone=3e-5 --policy.optimizer_weight_decay=1e-4 \
     --steps=4 --save_freq=2 --output_dir=outputs/train/$run --job_name=$run > $log.train.log 2>&1
   grep -a "^v9: " $log.train.log | cut -c1-400
@@ -57,6 +58,7 @@ for pair in "step5 noenv,crop=0.9,clawaug=0,jointnoise=1" "step7 offsets"; do
   python sim/check_v9.py folders outputs/train/${run}_cool $from
   python sim/check_v9.py probe $log.probe.pt $from --png outputs/v9_smoke/${name}_pictures
   python sim/check_v9.py replay outputs/train/${run}_cool/checkpoints/000004/pretrained_model_ema
+  [[ $name == step6 ]] && python sim/check_v9.py same outputs/train/${run}_cool/checkpoints/000004/pretrained_model_ema
 done
 if [[ -z $ONLY ]]; then
   note "the test's gate, and the replay on a checkpoint from before v9 (nothing may change for it)"

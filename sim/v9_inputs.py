@@ -12,7 +12,12 @@ A v9 run is described by a short spec, comma separated (the V9 variable of train
   jointnoise=1   Gaussian noise of that many degrees (sd) on every joint READING the policy is given, training only
   offsets        the labels of the five arm joints = action minus the joint reading at the planning frame (the jaw's
                  command stays absolute); at test the planning frame's reading is added back to each played action
-Step 5 = "noenv,crop=0.9,clawaug=0,jointnoise=1"; step 7 = "offsets".
+  nearstalk=3    training only: windows that start near a close of the jaw (near_frames below) are drawn that many
+                 times as often as the others (plan rank 6: "Windows near the stalk drawn 3x as often"): every pass
+                 over the data holds each window once and each near window 3 times, shuffled; the test changes
+                 nothing for it
+Step 5 = "noenv,crop=0.9,clawaug=0,jointnoise=1"; step 7 = "offsets"; step 6 = "nearstalk=3" (on v7_s5 + the resets,
+K7 2026-12-13: "go ahead with step 6 training").
 
 Every policy folder such a run saves carries MARKER (blush_v9.json: the settings, the noise in the dataset's units,
 the offset statistics' digest). eval_truss.py reads it through for_test(), which REFUSES a checkpoint whose own files
@@ -43,6 +48,13 @@ OBS_STATE, OBS_ENV, ACTION, IMG = "observation.state", "observation.environment_
 # their saved statistics ARE the dataset's; offset statistics read 2.86 on v7_s5 and 3.29 on a 13-episode set
 # (shoulder_lift, whose absolute mean is 2.9 spreads from zero). 0.2 is far from both.
 OFFSET_SIGN = 0.2
+# near_frames(): the plan's "windows near the stalk" (reports/Policy generalisation and recovery.md, row "Weight on the
+# close": "Frames within ±0.5 s of the close starting: 5.7 % of clean frames"), from the jaw command alone
+JAW = 5                           # the action's gripper.pos column (every dataset since v6, info.json names)
+CLOSE_CMD = 10.0                  # eval_truss.py's own "first closing": the jaw command below 10 after it was above 20
+OPEN_CMD = 20.0                   # (sim/scripts/close_timing.py, CLOSE_CMD and its docstring)
+NEAR_S = 0.5                      # the report's row: "within ±0.5 s of the close starting"
+FPS = 30                          # every B.L.U.S.H dataset (info.json "fps": 30)
 
 
 # ---------------------------------------------------------------------------------------------- the spec, the marker
@@ -66,11 +78,65 @@ def parse_spec(spec):
             s["state_noise_deg"] = float(v)
         elif k == "offsets" and not v:
             s["offsets"] = {"dims": list(ARM_DIMS)}
+        elif k == "nearstalk" and v:
+            if not v.isdigit() or int(v) < 2:
+                raise ValueError(f"nearstalk={v}: a whole number of 2 or more (each near window is in a pass that "
+                                 f"many times)")
+            w = int(v)
+            # ⚠️ only set when asked: the markers of the step 5 and 7 runs have no such key, and a cool-down compares
+            # its settings with its start's marker as whole dicts (train_v9.py)
+            s["near_close"] = {"weight": w, "window_s": NEAR_S, "close_cmd": CLOSE_CMD, "open_cmd": OPEN_CMD}
         else:
-            raise ValueError(f"V9 spec: {tok!r} not understood (noenv, crop=F, clawaug=0, jointnoise=DEG, offsets)")
-    if not (s["drop_env_state"] or s["crop"] or s["no_aug_cams"] or s["state_noise_deg"] or s["offsets"]):
+            raise ValueError(f"V9 spec: {tok!r} not understood (noenv, crop=F, clawaug=0, jointnoise=DEG, offsets, "
+                             f"nearstalk=W)")
+    if not (s["drop_env_state"] or s["crop"] or s["no_aug_cams"] or s["state_noise_deg"] or s["offsets"]
+            or s.get("near_close")):
         raise ValueError("V9 spec is empty")
     return s
+
+
+def close_starts(jaw):
+    """The frames (0-based, within one episode) where a close of the jaw STARTS: a close = the command falls below
+    CLOSE_CMD after it was above OPEN_CMD; its start = the frame after the command was last above OPEN_CMD. Every close
+    counts (a second one needs the command above OPEN_CMD again in between); an episode without one gives []."""
+    out, last_open = [], None
+    for t, x in enumerate(np.asarray(jaw, dtype=np.float64)):
+        if x > OPEN_CMD:
+            last_open = t
+        elif x < CLOSE_CMD and last_open is not None:
+            out.append(last_open + 1)
+            last_open = None
+    return out
+
+
+def near_frames(jaw, episode, window_s=NEAR_S, fps=FPS):
+    """Which frames are "near the stalk": within window_s seconds of a close's start (close_starts), inside its own
+    episode. jaw, episode: one value per frame, in frame order with each episode's frames together (a dataset sorted by
+    its index column). Returns (bool array per frame, a summary dict for the logs and the marker)."""
+    jaw, episode = np.asarray(jaw, dtype=np.float64), np.asarray(episode)
+    if jaw.shape != episode.shape or jaw.ndim != 1:
+        raise ValueError("near_frames: one jaw command and one episode number per frame")
+    half = int(round(window_s * fps))
+    near = np.zeros(len(jaw), dtype=bool)
+    cuts = np.flatnonzero(np.diff(episode)) + 1
+    lo, hi = np.r_[0, cuts], np.r_[cuts, len(jaw)]
+    if len(set(episode[lo].tolist())) != len(lo):
+        raise ValueError("near_frames: an episode's frames are not together (sort by the index column first)")
+    counts = {0: 0, 1: 0, 2: 0}
+    for a, b in zip(lo, hi):
+        st = close_starts(jaw[a:b])
+        counts[min(len(st), 2)] += 1
+        for k in st:
+            near[a + max(0, k - half): a + min(b - a, k + half + 1)] = True
+    summary = dict(frames=int(len(jaw)), near=int(near.sum()), share=round(float(near.mean()), 5) if len(jaw) else 0.0,
+                   episodes=int(len(lo)), episodes_without_close=counts[0], episodes_with_one=counts[1],
+                   episodes_with_two_or_more=counts[2], window_frames=half)
+    return near, summary
+
+
+def drawn_share(p, weight):
+    """The share of draws that land on near frames when a share p of the frames is drawn `weight` times as often."""
+    return weight * p / (weight * p + (1.0 - p))
 
 
 def load_marker(folder):
@@ -214,9 +280,11 @@ def describe(m):
     if m is None:
         return "no v9 marker: inputs and actions as before v9"
     s = m["settings"]
+    nc = s.get("near_close")
     train_only = [x for x in (
         f"joint-reading noise {s['state_noise_deg']:g} deg" if s["state_noise_deg"] else "",
-        f"no augmentation on {', '.join(s['no_aug_cams'])}" if s["no_aug_cams"] else "") if x]
+        f"no augmentation on {', '.join(s['no_aug_cams'])}" if s["no_aug_cams"] else "",
+        f"windows within {nc['window_s']:g} s of a close's start drawn {nc['weight']:g}x as often" if nc else "") if x]
     return "v9 marker (" + m.get("spec", "?") + "): " + "; ".join(x for x in (
         "the target numbers are not an input" if s["drop_env_state"] else "",
         f"centre crop {s['crop']['frac']:g} on {', '.join(s['crop']['cams'])}" if s["crop"] else "",

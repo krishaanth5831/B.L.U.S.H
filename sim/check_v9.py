@@ -13,9 +13,14 @@ simulator. Each prints PASS / FAIL lines and exits non-zero on a failure.
     python sim/check_v9.py folders RUN_DIR [START_FOLDER]
                                                      every saved policy folder of a run carries the marker; with a
                                                      start folder (a cool-down): its normaliser files are the start's
-    python sim/check_v9.py same OLD_FOLDER           a checkpoint from before v9, the real model on CPU: 250 calls
-                                                     of the new action call give the very numbers of lerobot's own
+    python sim/check_v9.py same OLD_FOLDER           a checkpoint from before v9 (or a step 6 one: its marker changes
+                                                     nothing at test), the real model on CPU: 250 calls of the new
+                                                     action call give the very numbers of lerobot's own
                                                      post(policy.select_action(pre(x))), so its tests stay comparable
+    python sim/check_v9.py near DATASET [--weight 3] [--seed 2000]
+                                                     step 6's sampler (train_v9.py hook 4) on a whole local dataset,
+                                                     no training: a full pass holds every window once and every
+                                                     near one W times, shuffled, and a resume keeps the order
     python sim/check_v9.py refuse STEP5_FOLDER STEP7_FOLDER OLD_FOLDER
                                                      the test's gate (v9_inputs.for_test): a v9 save without its
                                                      marker, or with another run's marker, is refused; a checkpoint
@@ -51,7 +56,29 @@ def unit():
                   state_noise_deg=1.0, offsets=None), "spec of step 5 parses to its four settings")
     ok(s7 == dict(drop_env_state=False, crop=None, no_aug_cams=[], state_noise_deg=0.0,
                   offsets=dict(dims=[0, 1, 2, 3, 4])), "spec of step 7 parses to offsets on the five arm joints")
-    for bad in ("", "crop=1.2", "offsets=1", "banana"):
+    s6 = v9.parse_spec("nearstalk=3")
+    ok(s6 == dict(drop_env_state=False, crop=None, no_aug_cams=[], state_noise_deg=0.0, offsets=None,
+                  near_close=dict(weight=3, window_s=0.5, close_cmd=10.0, open_cmd=20.0)),
+       "spec of step 6 parses to the near-stalk weight alone (and steps 5 and 7 carry no near_close key)")
+    ok("near_close" not in s5 and "near_close" not in s7, "steps 5 and 7: no near_close key (their markers match)")
+    ok(v9.close_starts([50, 50, 30, 15, 5, 1, 1]) == [3], "a close starts the frame after the command was last "
+       "above 20 (50 50 30 15 5 -> frame 3)")
+    ok(v9.close_starts([50, 5, 1, 50, 30, 2]) == [1, 5], "two closes, the command above 20 in between: both count")
+    ok(v9.close_starts([50, 15, 50, 15, 30]) == [] and v9.close_starts([5, 5, 1]) == [],
+       "no close: a dip to 15 is not one, and a jaw that never was above 20 has none")
+    jaw = np.r_[np.full(40, 50.0), np.full(40, 1.0), np.full(10, 50.0), np.full(30, 50.0)]
+    ep = np.r_[np.zeros(90, int), np.ones(30, int)]                 # episode 0 closes at frame 40; episode 1 never
+    near, summ = v9.near_frames(jaw, ep)
+    ok(near[25:56].all() and not near[:25].any() and not near[56:].any(),
+       "near frames: 15 either side of the close's start (frames 25..55 of 120), none in the episode without a close")
+    jaw2, ep2 = np.r_[np.full(3, 50.0), np.full(20, 1.0)], np.zeros(23, int)   # a close at frame 3: the window clips
+    near2, _ = v9.near_frames(jaw2, ep2)
+    ok(near2[:19].all() and not near2[19:].any(), "near frames stop at the episode's start (frames 0..18 for a close "
+       "at frame 3)")
+    ok(summ["episodes_without_close"] == 1 and summ["episodes_with_one"] == 1 and summ["near"] == 31,
+       f"near frames' summary: {summ}")
+    ok(abs(v9.drawn_share(0.0607, 3.0) - 0.1624) < 5e-4, "share of draws at 3x: 6.07 % of frames -> 16.2 %")
+    for bad in ("", "crop=1.2", "offsets=1", "banana", "nearstalk=1", "nearstalk", "nearstalk=2.5"):
         try:
             v9.parse_spec(bad)
             ok(False, f"spec {bad!r} is refused")
@@ -98,6 +125,73 @@ def unit():
     u = np.array(v9.noise_units(1.0))
     ok(np.allclose(u, per_deg, atol=1e-6), f"1 degree in the dataset's units per joint = {np.round(u, 4).tolist()} "
        "(arm_map's own conversion gives the same)")
+
+
+# ------------------------------------------------------------------------------------------------------------ near
+def near_of(repo_id):
+    """The near-stalk frames of a local dataset, the way train_v9.py finds them (its near_close_flags)."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from lerobot.utils.constants import HF_LEROBOT_HOME
+    root = HF_LEROBOT_HOME / repo_id
+    files = sorted((root / "data").glob("**/*.parquet"))
+    tbl = pa.concat_tables([pq.read_table(f, columns=["action", "episode_index", "index"]) for f in files]).combine_chunks()
+    order = np.argsort(tbl["index"].to_numpy(), kind="stable")
+    dim = json.loads((root / "meta/info.json").read_text())["features"]["action"]["shape"][0]
+    jaw = tbl["action"].chunk(0).flatten().to_numpy(zero_copy_only=False).reshape(-1, dim)[order, v9.JAW]
+    return v9.near_frames(jaw, tbl["episode_index"].to_numpy()[order])
+
+
+def near(repo_id, weight, seed):
+    """train_v9.py's sampler (hook 4) on a whole dataset, without a training: its length, that a full pass holds
+    every window once and every near one `weight` times (share 3p / (1 + 2p)), spread through the pass, and that a
+    pass is a pure function of (seed, pass), so a resume continues the same order."""
+    import importlib.util
+    from lerobot.datasets import EpisodeAwareSampler, LeRobotDatasetMetadata
+    from lerobot.utils.constants import HF_LEROBOT_HOME
+    spec = importlib.util.spec_from_file_location("train_v9", HERE / "scripts" / "train_v9.py")
+    tv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tv)
+    meta = LeRobotDatasetMetadata(repo_id, root=HF_LEROBOT_HOME / repo_id)
+    nr, summ = near_of(repo_id)
+    print(f"     {repo_id}: {summ}")
+    box = {"near": nr}
+    cls = tv.near_close_sampler(EpisodeAwareSampler, weight, box)
+    eps = meta.episodes
+    make = lambda c: c(eps["dataset_from_index"], eps["dataset_to_index"], episode_indices_to_use=None,  # noqa: E731
+                       drop_n_last_frames=0, shuffle=True, seed=seed)
+    plain, smp = make(EpisodeAwareSampler), make(cls)
+    w = int(weight)
+    ok(len(plain) == meta.total_frames == len(nr) and len(smp) == len(nr) + (w - 1) * int(nr.sum()),
+       f"a pass: lerobot's {len(plain)} windows + {w - 1} more copies of each of the {int(nr.sum())} near ones = "
+       f"{len(smp)} draws")
+    first = np.fromiter(iter(smp), dtype=np.int64, count=len(smp))
+    counts = np.bincount(first, minlength=len(nr))
+    ok(bool((counts[~nr] == 1).all()) and bool((counts[nr] == w).all()),
+       f"in a full pass every other window is drawn exactly once and every near window exactly {w} times")
+    want = v9.drawn_share(float(nr.mean()), w)          # the summary's share is rounded to 5 places: not that one
+    got = float(nr[first].mean())
+    ok(abs(got - want) < 1e-6, f"near windows in a full pass: {got:.4f} = 3p / (1 + 2p) = {want:.4f}")
+    half = first[: len(first) // 2]
+    sd = float(np.sqrt(want * (1 - want) / len(half)))
+    ok(abs(float(nr[half].mean()) - want) < 5 * sd,
+       f"and spread through it: {nr[half].mean():.4f} in its first half (5 x {sd:.4f})")
+    ok(len(np.unique(first[:64])) >= 62, f"a batch of 64 holds {len(np.unique(first[:64]))} different windows")
+    again = make(cls)
+    again_first = np.fromiter(iter(again), dtype=np.int64, count=len(again))
+    second = np.fromiter(iter(again), dtype=np.int64, count=len(again))
+    ok(np.array_equal(first, again_first) and not np.array_equal(first, second),
+       "the same seed gives the same pass 0; pass 1 is another draw")
+    k = 123_457 % len(first)
+    resumed = make(cls)
+    resumed.load_state_dict({"epoch": 0, "start_index": k})
+    tail = np.fromiter(iter(resumed), dtype=np.int64)
+    ok(np.array_equal(tail, first[k:]), f"a resume at position {k} of pass 0 continues the very same order")
+    ok(np.array_equal(np.fromiter(iter(resumed), dtype=np.int64, count=len(resumed)), second),
+       "and its next pass is pass 1")
+    other = make(lambda *a, **kw: cls(*a, **{**kw, "seed": seed + 1}))
+    ok(not np.array_equal(np.fromiter(iter(other), dtype=np.int64, count=len(other)), first),
+       "another seed draws another order")
 
 
 # ----------------------------------------------------------------------------------------------------------- probe
@@ -150,6 +244,15 @@ def probe(pt, folder, png):
            f"{np.round(ratio, 2).tolist()}, {n} samples)")
     else:
         ok(float(np.abs(diff).max()) < 1e-6, "joint readings: the stored ones, untouched")
+    nc = s.get("near_close")
+    if nc:
+        near, summ = near_of(m["dataset"])
+        got = near[batch["index"].reshape(-1).numpy()]
+        want = v9.drawn_share(summ["share"], nc["weight"])
+        sd = float(np.sqrt(want * (1 - want) / n))
+        ok(n >= 100 and abs(float(got.mean()) - want) < 4 * sd,
+           f"windows drawn near a close: {int(got.sum())} of {n} = {got.mean():.3f}; expected {want:.3f} at "
+           f"{nc['weight']:g}x ({summ['share']:.3f} of the frames; within 4 x {sd:.3f}, the spread of {n} draws)")
     act = torch.stack([r[v9.ACTION] for r in raw])
     if s["offsets"]:
         want = v9.to_offsets(act, st, s["offsets"]["dims"])              # from the STORED reading, never the noised one
@@ -266,9 +369,10 @@ def folders(run, start):
 
 # ------------------------------------------------------------------------------------------------------------ same
 def same(folder, frames=250):
-    """The switch-off check: for a checkpoint WITHOUT a marker, the call eval_truss.py now makes
-    (v9_inputs.select_action) must return, bit for bit, what the line it replaced returned
-    (post(policy.select_action(pre(x)))), over a run of frames long enough to cross plan boundaries."""
+    """The switch-off check: for a checkpoint WITHOUT a marker, or with one that changes nothing at test (step 6's
+    nearstalk is training only), the call eval_truss.py now makes (v9_inputs.select_action, given that marker) must
+    return, bit for bit, what the line it replaced returned (post(policy.select_action(pre(x)))), over a run of
+    frames long enough to cross plan boundaries."""
     from lerobot.configs.policies import PreTrainedConfig
     from lerobot.datasets import LeRobotDatasetMetadata
     from lerobot.policies import make_pre_post_processors
@@ -280,7 +384,10 @@ def same(folder, frames=250):
     meta = LeRobotDatasetMetadata(repo, root=HF_LEROBOT_HOME / repo)
     cfg = PreTrainedConfig.from_pretrained(folder)
     m = v9.for_test(folder, cfg.input_features, meta.features, meta.stats["action"])
-    if not ok(m is None, f"{folder.parent.parent.parent.name} has no v9 marker and its files say 'before v9'"):
+    test_side = m is not None and bool(m["settings"]["crop"] or m["settings"]["offsets"])
+    if not ok(not test_side, f"{folder.parent.parent.parent.name}: "
+              + ("no v9 marker, and its files say 'before v9'" if m is None else
+                 f"a v9 marker that changes nothing at test ({m['spec']}: no crop, no offsets)")):
         return
     cfg.pretrained_path, cfg.device = str(folder), "cpu"
     pol = make_policy(cfg, ds_meta=meta).eval()
@@ -303,7 +410,7 @@ def same(folder, frames=250):
         with torch.inference_mode():
             for frame in seq:
                 x = prepare_observation_for_inference(dict(frame), torch.device("cpu"), "same", "so101")
-                got.append(v9.select_action(pol, pre, post, x, None, memo) if new_call
+                got.append(v9.select_action(pol, pre, post, x, m, memo) if new_call
                            else post(pol.select_action(pre(x))))
         outs.append(torch.stack([g.reshape(-1) for g in got]))
     plans = -(-frames // int(cfg.n_action_steps))
@@ -379,6 +486,10 @@ def main():
     p.add_argument("start", type=pathlib.Path, nargs="?", default=None)
     p = sub.add_parser("same")
     p.add_argument("folder", type=pathlib.Path)
+    p = sub.add_parser("near")
+    p.add_argument("dataset")
+    p.add_argument("--weight", type=float, default=3.0)
+    p.add_argument("--seed", type=int, default=2000)
     p = sub.add_parser("refuse")
     p.add_argument("step5", type=pathlib.Path)
     p.add_argument("step7", type=pathlib.Path)
@@ -394,6 +505,8 @@ def main():
         same(a.folder)
     elif a.cmd == "refuse":
         refuse(a.step5, a.step7, a.old)
+    elif a.cmd == "near":
+        near(a.dataset, a.weight, a.seed)
     else:
         folders(a.run, a.start)
     print(f"\n{'ALL PASS' if not FAILS else str(len(FAILS)) + ' FAILED'}: check_v9.py {a.cmd}")

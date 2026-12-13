@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """train_v9.py: lerobot-train with the v9 changes of sim/v9_inputs.py (plan ranks 5 and 7; K7 2026-12-09: "yea do
-step 5, 6, 7"), WITHOUT editing lerobot: it runs lerobot's own train() and hooks three places from outside.
+step 5, 6, 7"), WITHOUT editing lerobot: it runs lerobot's own train() and hooks four places from outside.
     V9=<spec> python sim/scripts/train_v9.py <the arguments lerobot-train takes>     a training or a cool-down
     python sim/scripts/train_v9.py --resume=true --config_path=<save>/pretrained_model/train_config.json
     python sim/scripts/train_v9.py --offset-stats <dataset repo id>      once per dataset (CPU, about a minute)
 train_laptop.sh and cooldown_laptop.sh call it when their V9 variable is set; sim/scripts/gpu_chain.sh resumes a
 v9 run through it. The spec is described in sim/v9_inputs.py ("noenv,crop=0.9,clawaug=0,jointnoise=1" = step 5,
-"offsets" = step 7).
+"offsets" = step 7, "nearstalk=3" = step 6).
 
 The hooks:
   1. the dataset, as train() gets it (lerobot_train.make_train_eval_datasets): lerobot's own augmentation is taken
@@ -21,6 +21,10 @@ The hooks:
      dataset's on every start that is not a resume (lerobot_train.py, "if not cfg.resume"), so a COOL-DOWN needs
      this hook as much as the training does; the hook refuses to start if the starting folder's saved statistics
      are not the ones it is about to put in.
+  4. the order the windows are drawn in (spec nearstalk=W, step 6; K7 2026-12-13: "go ahead with step 6 training"):
+     the frames within 0.5 s of a close's start (v9_inputs.near_frames, from the stored jaw command) are in every
+     pass W times, the others once, through a subclass of lerobot's EpisodeAwareSampler put in its place
+     (near_close_sampler)
   + every policy folder lerobot saves gets the marker (PreTrainedPolicy._save_pretrained is what both the
      checkpoint and its running-average copy go through).
 On a resume the settings come from the marker of the save being resumed, never from the environment.
@@ -110,8 +114,27 @@ def offset_stats_for(repo_id, ds_action_stats):
     return out, hashlib.sha256(raw).hexdigest()
 
 
-def hook_dataset(ds, cfg, settings, spec, start, resume_dir):
-    """Hooks 1-3 on the dataset train() is about to use. Returns the marker every saved folder will carry."""
+def near_close_flags(ds):
+    """Hook 4's frames: which frames of the dataset train() uses are near a close of the jaw (v9_inputs.near_frames),
+    as a bool array over the dataset's frame index (its `index` column, 0 .. total_frames - 1), read from the stored
+    parquet files (the action column as stored: the labels hook 3 may change are not what the rule reads)."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    files = sorted((pathlib.Path(ds.root) / "data").glob("**/*.parquet"))
+    tbl = pa.concat_tables([pq.read_table(f, columns=["action", "episode_index", "index"]) for f in files]).combine_chunks()
+    idx = tbl["index"].to_numpy()
+    order = np.argsort(idx, kind="stable")
+    dim = ds.meta.features["action"]["shape"][0]
+    jaw = tbl["action"].chunk(0).flatten().to_numpy(zero_copy_only=False).reshape(-1, dim)[order, v9.JAW]
+    ep = tbl["episode_index"].to_numpy()[order]
+    if not (idx[order] == np.arange(len(idx))).all() or len(idx) != ds.meta.total_frames:
+        sys.exit(f"⚠️ nearstalk: the frames' index column of {ds.root} is not 0 .. {ds.meta.total_frames - 1}")
+    return v9.near_frames(jaw, ep)
+
+
+def hook_dataset(ds, cfg, settings, spec, start, resume_dir, box=None):
+    """Hooks 1-4 on the dataset train() is about to use. Returns the marker every saved folder will carry; hook 4's
+    frames go into box["near"] for the sampler main() puts in."""
     from lerobot.configs.types import FeatureType
     from lerobot.utils.feature_utils import dataset_to_policy_features
     feats = ds.meta.features
@@ -160,11 +183,21 @@ def hook_dataset(ds, cfg, settings, spec, start, resume_dir):
             if not (same(mean, new["mean"]) and same(std, new["std"])):
                 sys.exit(f"⚠️ offsets: the action statistics saved in {src} are not those of "
                          f"{stats_file(cfg.dataset.repo_id)}")
+    # ---- 4. the windows near the stalk (training only): which frames; the sampler that draws them is put in by main()
+    nc, near_summary = settings.get("near_close"), None
+    if nc:
+        near, near_summary = near_close_flags(ds)
+        near_summary["drawn_share_expected"] = round(v9.drawn_share(near_summary["share"], nc["weight"]), 5)
+        if box is None:
+            raise RuntimeError("v9: nearstalk needs the box main() passes")
+        box["near"] = near
+        print(f"v9: near the stalk: {near_summary}", flush=True)
     if type(ds) is not v9_dataset.LeRobotDataset:
         sys.exit(f"⚠️ v9: train() built a {type(ds).__name__}, the hooks are written for a plain LeRobotDataset")
     ds._v9 = dict(cams=cams, crop=crop, aug=aug, no_aug=sorted(no_aug), dims=off["dims"] if off else None, units=units)
     ds.__class__ = v9_dataset.V9Dataset
     marker = dict(version=v9.VERSION, spec=spec, settings=settings, dataset=cfg.dataset.repo_id,
+                  near_close_frames=near_summary,
                   state_noise_units=None if units is None else [round(float(u), 5) for u in units],
                   offset_stats=None if not off else dict(
                       file=str(stats_file(cfg.dataset.repo_id)), sha256=digest,
@@ -178,6 +211,52 @@ def hook_dataset(ds, cfg, settings, spec, start, resume_dir):
           f"joint-reading noise in the dataset's units {marker['state_noise_units']}; lerobot's augmentation "
           f"{marker['lerobot_augmentation']} on {[n for n in cams.values() if n not in no_aug]}", flush=True)
     return marker
+
+
+def near_close_sampler(base, weight, box):
+    """Hook 4: a subclass of lerobot's EpisodeAwareSampler (base) whose every pass holds each window once and each
+    window that starts near a close (box["near"], over the dataset's frame index, filled by the dataset hook)
+    `weight` times, in an order shuffled by a generator seeded from (seed, pass), as lerobot's own permutation is
+    (its _epoch_generator). So, as with lerobot's: every window is seen in a pass, and state_dict / load_state_dict
+    (a resume, which lerobot positions from len(sampler)) continue the very same order. A pass is longer than the
+    dataset by (weight - 1) x the near windows. ⚠️ Not drawn with replacement (torch's WeightedRandomSampler):
+    that would also leave about 29 % of the other windows unseen in a 22,000-update training (1.41 million draws
+    over a total weight of about 1.14 million: e^-1.24), a second change beside the weight (worked out 2026-12-13).
+    Without shuffle it is lerobot's sampler unchanged.
+    sim/check_v9.py near tests it."""
+    w = int(weight)
+    if w != weight or w < 2:
+        raise ValueError(f"v9: nearstalk={weight}: a whole number of 2 or more")
+
+    class NearCloseSampler(base):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            near = box.get("near")
+            if near is None:
+                raise RuntimeError("v9: the sampler is built before the dataset hook ran")
+            lengths = np.diff(np.r_[0, self._cum_lengths])
+            absolute = np.concatenate([np.arange(s, s + n) for s, n in zip(self._starts.tolist(), lengths.tolist())])
+            if len(absolute) != self._num_frames or absolute.max() >= len(near):
+                raise RuntimeError("v9: the sampler's windows and the near-stalk frames do not line up")
+            flags = near[absolute]
+            # the positions of one pass: every window once, then each near window w - 1 more times
+            self._pass = np.concatenate([np.arange(self._num_frames), np.repeat(np.flatnonzero(flags), w - 1)])
+            print(f"v9: sampler: {self._num_frames} windows, {int(flags.sum())} start near a close, each in a pass "
+                  f"{w} times: {len(self._pass)} draws a pass, share near {w * flags.sum() / len(self._pass):.4f} "
+                  f"(= {v9.drawn_share(float(flags.mean()), w):.4f})", flush=True)
+
+        def _iter_epoch(self, epoch, start_index):
+            if not self.shuffle:
+                yield from super()._iter_epoch(epoch, start_index)
+                return
+            order = torch.randperm(len(self._pass), generator=self._epoch_generator(epoch)).numpy()
+            for k in range(start_index, len(self._pass)):
+                yield self._frame_index(int(self._pass[order[k]]))
+
+        def __len__(self):
+            return len(self._pass) if self.shuffle else self._num_frames
+
+    return NearCloseSampler
 
 
 def main():
@@ -209,15 +288,20 @@ def main():
 
     import lerobot.scripts.lerobot_train as lt
     from lerobot.policies.pretrained import PreTrainedPolicy
-    box = {"marker": None}
+    box = {"marker": None, "near": None}
     orig_make = lt.make_train_eval_datasets
 
     def make(cfg):
         ds, ev = orig_make(cfg)
         if ev is not None:
             sys.exit("⚠️ v9: a held-out split of the dataset (eval_split) is not built")
-        box["marker"] = hook_dataset(ds, cfg, settings, spec, start, resume_dir)
+        box["marker"] = hook_dataset(ds, cfg, settings, spec, start, resume_dir, box)
         return ds, ev
+
+    if settings.get("near_close"):
+        # ---- 4. lerobot_train.make_dataloaders builds its sampler from the name EpisodeAwareSampler in its own module
+        # (lerobot_train.py: "All non-streaming (map-style) datasets use EpisodeAwareSampler"), looked up when it runs
+        lt.EpisodeAwareSampler = near_close_sampler(lt.EpisodeAwareSampler, settings["near_close"]["weight"], box)
 
     orig_save = PreTrainedPolicy._save_pretrained
 
@@ -238,7 +322,9 @@ def main():
             dl, ev = orig_dl(*a, **k)
             it, got = iter(dl), []
             for _ in range(int(os.environ.get("V9_PROBE_N", "8"))):
-                got.append({key: x for key, x in next(it).items() if torch.is_tensor(x)})
+                # .clone(): a batch from a worker lives in shared memory held open by one file handle per tensor;
+                # 200 batches kept as they came hit "Too many open files" (smoke of 2026-12-13, step 6's probe)
+                got.append({key: x.clone() for key, x in next(it).items() if torch.is_tensor(x)})
             del it
             torch.save({key: torch.cat([g[key] for g in got]) for key in got[0]}, probe)
             print(f"v9: the first {len(got)} batches of the data loader saved to {probe} (smoke tests)", flush=True)
