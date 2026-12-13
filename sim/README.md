@@ -196,6 +196,14 @@ the world and rigs spelled out, since the code's default world has been crate30 
 `generate_truss.py --teacher --no-dr --no-yolo --dry --noise-share 0 --retries 6 --world crate23 --rig trio
 --layout-rig base --seed-start 9990000 --episodes 50 --max-attempts 400` (and 9995000). The scenes are as they came:
 59 targets sit in the near half of the row (x < 300 mm), against heldout_v5's 51, so compare scores per half.
+`heldout_v9.jsonl` (2026-12-13, K7: "also run tests on 200 brand new scenes it has never seen before"): 200 more
+scenes, from seeds 9935000-9935067, 9945000-9945064, 9955000-9955066 and 9965000-9965066 (50 kept of 68, 65, 67 and
+67 tried). Nothing was recorded, tuned, gated or tested there before: checked against every seed in this repo's lists
+and notes and in every attempt log on the laptop (15,546 seeds), and against the ranges found only in text, the
+teacher's tuning set 9900000-9900153, its gate 9930000-9930199 and its via-pose tuning scenes 9940000-9940059 (so
+not 9940000). Picked as heldout_v7 was, with its command and `--seed-start 9935000` (and 9945000, 9955000,
+9965000), from commit 55fe9a0; the list = the kept rows of the four attempt logs in order. As scenes come: 126 of
+the 200 targets sit in the near half of the row (heldout_v7: 59 of 100, heldout_v5: 51), so compare scores per half.
 `--holds 5` adds nothing-ready scenes, where the arm must stay home; they're reported apart.
 
 ACT on dataset v5 (2026-11-19, K7's go): `sim/scripts/train_and_test.sh act_teacher_v5 krish5831/blush_sim_teacher_v5`
