@@ -232,7 +232,7 @@
   },
 
   "rates_seed3000_pair_200": {
-    "source": "Runs act_teacher_v7s5b64_seed3000 (3e-5) and act_teacher_v7s5b64_lr6e5_seed3000 (6e-5): the seed repeat's recipe and data with training seed 3000, each read from its own cool-down from its 20k save (5,000 updates, 1,000-update warm-up, starting at the training's rate), both copies; plus the plain average of each training's saves 18k-22k. 100 actions per plan. Logs: outputs/notes/2026-12-09_v9_rates/logs; numbers by outputs/notes/2026-12-09_v9_rates/paper_f1.py (functions of read_f1.py).",
+    "source": "Runs act_teacher_v7s5b64_seed3000 (3e-5) and act_teacher_v7s5b64_lr6e5_seed3000 (6e-5): the seed repeat's recipe and data with training seed 3000, each read from its own cool-down from its 20k save (5,000 updates: a 500-update warm-up to the training's rate, then a cosine fall to 0, running average on; the seed-2000 baseline's settings), both copies; plus the plain average of each training's saves 18k-22k. 100 actions per plan. Logs: outputs/notes/2026-12-09_v9_rates/logs; numbers by outputs/notes/2026-12-09_v9_rates/paper_f1.py (functions of read_f1.py).",
     "scenes": 200,
     "bar_written_before_the_runs": "confirmed = the seed-3000 pair 10 or more above on both copies AND the two pairs pooled (400 paired scenes) 30 or more above with p below 0.05 on both copies; not confirmed = the seed-3000 pair below 5 on either copy OR pooled below 20 on either; anything else = open",
     "arms": [
