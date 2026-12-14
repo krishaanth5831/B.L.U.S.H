@@ -25,7 +25,15 @@ simulator. Each prints PASS / FAIL lines and exits non-zero on a failure.
                                                      the test's gate (v9_inputs.for_test): a v9 save without its
                                                      marker, or with another run's marker, is refused; a checkpoint
                                                      from before v9 passes with no marker
-FOLDER = a checkpoint's pretrained_model folder. Written 2026-12-09 for plan ranks 5 and 7.
+    python sim/check_v9.py outcome FOLDER [--old OLD_FOLDER]
+                                                     step 9's mark at test, the real model on CPU: the normalised
+                                                     state the model gets ends in +1 / -1 / 0 for good / bad / none,
+                                                     the plans for good and bad differ, the saved statistics are the
+                                                     dataset's plus mean 0 / spread 1; a copy without its marker, or
+                                                     an OLD folder carrying its marker (and the reverse), is refused
+FOLDER = a checkpoint's pretrained_model folder. Written 2026-12-09 for plan ranks 5 and 7; the outcome mark (probe,
+same, outcome) added 2026-12-14 for rank 9 (step 9): with the mark, probe also checks the 7th number of every sample
+(its episode's mark from the run's mark file, or 0 for the dropped share).
 """
 import argparse
 import json
@@ -37,6 +45,7 @@ import torch
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import rollouts  # noqa: E402  (step 9's mark files)
 import v9_inputs as v9  # noqa: E402
 
 FAILS = []
@@ -84,6 +93,31 @@ def unit():
             ok(False, f"spec {bad!r} is refused")
         except ValueError:
             ok(True, f"spec {bad!r} is refused")
+    # step 9: the outcome mark
+    s9 = v9.parse_spec("nearstalk=3,outcome=0.3")
+    ok(s9 == dict(s6, outcome=dict(drop=0.3, values={"good": 1.0, "bad": -1.0, "none": 0.0}, state_extra=1)),
+       "spec of step 9 parses to step 6's settings plus the outcome mark (30 % dropped, +1 / -1 / 0, one number)")
+    ok(all("outcome" not in s for s in (s5, s6, s7)), "steps 5, 6 and 7: no outcome key (their markers match)")
+    ok(v9.parse_spec("outcome=0")["outcome"]["drop"] == 0.0, "outcome=0: a mark never dropped is allowed")
+    for bad in ("outcome", "outcome=1", "outcome=-0.1", "outcome=1.5", "outcome=x"):
+        try:
+            v9.parse_spec(bad)
+            ok(False, f"spec {bad!r} is refused")
+        except ValueError:
+            ok(True, f"spec {bad!r} is refused")
+    st6 = torch.arange(12, dtype=torch.float32).reshape(2, 6)
+    w = v9.with_outcome(st6, -1.0)
+    ok(w.shape == (2, 7) and w.dtype == st6.dtype and torch.equal(w[:, :6], st6) and bool((w[:, 6] == -1).all())
+       and st6.shape == (2, 6), "with_outcome: the readings untouched, the mark as a 7th number, a new tensor")
+    ok(v9.with_outcome(torch.zeros(6), 1.0).tolist() == [0.0] * 6 + [1.0], "with_outcome on one sample (6,) -> (7,)")
+    from types import SimpleNamespace as Feat                       # what state_extra reads of a PolicyFeature: .shape
+    dsf = {v9.OBS_STATE: {"dtype": "float32", "shape": [6]}}
+    ok((v9.state_extra({v9.OBS_STATE: Feat(shape=(7,))}, dsf), v9.state_extra({v9.OBS_STATE: Feat(shape=[6])}, dsf),
+        v9.state_extra({}, dsf)) == (1, 0, 0),
+       "state_extra: 1 for a 7-number state input, 0 for the dataset's 6, 0 without a state input")
+    mk = dict(spec="nearstalk=3,outcome=0.3", settings=s9)
+    ok("'good' (+1)" in v9.describe(mk) and "'bad' (-1)" in v9.describe(dict(mk, **{v9.TEST_KEY: "bad"}))
+       and "30% of the marks dropped" in v9.describe(mk), f"describe: {v9.describe(mk)}")
     # the crop
     ok(v9.crop_box(240, 320, 0.9) == (12, 16, 216, 288), "centre crop of 240 x 320 at 0.9 = rows 12.., columns 16..")
     ok(v9.crop_box(240, 320, 0.9, 0, 0)[:2] == (0, 0) and v9.crop_box(240, 320, 0.9, 1, 1)[:2] == (24, 32),
@@ -204,7 +238,7 @@ def raw_dataset(repo_id, chunk):
                           delta_timestamps={"action": [i / meta.fps for i in range(chunk)]})
 
 
-def probe(pt, folder, png):
+def probe(pt, folder, png, labels=None):
     m = v9.load_marker(folder)
     if not ok(m is not None, f"{folder} carries {v9.MARKER}"):
         return
@@ -215,6 +249,28 @@ def probe(pt, folder, png):
     chunk = int(batch["action"].shape[1])
     ds = raw_dataset(m["dataset"], chunk)
     raw = [ds[int(i)] for i in batch["index"].reshape(-1).tolist()]
+    oc = s.get("outcome")
+    if oc:                                                      # step 9: the 7th number, then the readings as before
+        n_read = int(raw[0][v9.OBS_STATE].shape[-1])
+        full = batch[v9.OBS_STATE]
+        ok(full.shape[-1] == n_read + int(oc["state_extra"]),
+           f"the state the training got: {full.shape[-1]} numbers ({n_read} joint readings + the outcome mark)")
+        lab = m["outcome_labels"]
+        path = pathlib.Path(labels or lab["file"])              # relative: to the work folder the training ran in
+        values, sha, _ = rollouts.read_labels(path, ds.meta.total_episodes)
+        ok(sha == lab["sha256"], f"{path} is the mark file the run trained on (sha256 {sha[:12]}..)")
+        got = full[..., n_read:].reshape(-1).numpy()
+        want = np.array([values[int(r["episode_index"])] for r in raw])
+        dropped = (got == oc["values"]["none"]) & (want != oc["values"]["none"])
+        fine = (got == want) | dropped
+        ok(bool(fine.all()) and (want > 0).any() and (want < 0).any(),
+           f"the mark of every sample is its episode's ({int((want > 0).sum())} good, {int((want < 0).sum())} bad in "
+           f"the batch) or 0 ({int((~fine).sum())} samples are neither)")
+        sd = float(np.sqrt(oc["drop"] * (1 - oc["drop"]) / n))
+        ok(abs(float(dropped.mean()) - oc["drop"]) <= 4 * sd + 1e-9,
+           f"marks dropped to 0: {int(dropped.sum())} of {n} = {dropped.mean():.3f}; expected {oc['drop']:.3f} "
+           f"(within 4 x {sd:.3f}, the spread of {n} draws)")
+        batch = dict(batch, **{v9.OBS_STATE: full[..., :n_read]})   # the readings' checks below, as for any run
     ok(all(int(r["index"]) == int(i) for r, i in zip(raw, batch["index"].reshape(-1).tolist(), strict=True)),
        f"the {n} samples of the batch found in the stored dataset by their frame index")
     cams = [k for k in batch if k.startswith(v9.IMG)]
@@ -384,10 +440,12 @@ def same(folder, frames=250):
     meta = LeRobotDatasetMetadata(repo, root=HF_LEROBOT_HOME / repo)
     cfg = PreTrainedConfig.from_pretrained(folder)
     m = v9.for_test(folder, cfg.input_features, meta.features, meta.stats["action"])
-    test_side = m is not None and bool(m["settings"]["crop"] or m["settings"]["offsets"])
+    oc = m is not None and bool(m["settings"].get("outcome"))    # step 9: the mark changes the test (check `outcome`)
+    test_side = m is not None and bool(m["settings"]["crop"] or m["settings"]["offsets"] or oc)
     if not ok(not test_side, f"{folder.parent.parent.parent.name}: "
               + ("no v9 marker, and its files say 'before v9'" if m is None else
-                 f"a v9 marker that changes nothing at test ({m['spec']}: no crop, no offsets)")):
+                 f"a v9 marker that changes nothing at test ({m['spec']}: no crop, no offsets)"
+                 + (" ⚠️ but it takes the outcome mark" if oc else ""))):
         return
     cfg.pretrained_path, cfg.device = str(folder), "cpu"
     pol = make_policy(cfg, ds_meta=meta).eval()
@@ -469,6 +527,114 @@ def refuse(step5, step7, old):
             shutil.rmtree(folder)
 
 
+# --------------------------------------------------------------------------------------------------------- outcome
+def outcome(folder, old):
+    """Step 9's test side on a checkpoint trained with the outcome mark (V9 token outcome=D), the real model on CPU:
+    the state the model gets after the normaliser ends in the mark's value for each label (+1 / -1 / 0: mean 0 and
+    spread 1 in its saved statistics), the joint readings before it normalised as the dataset's statistics say, the
+    plan for 'good' differs from the plan for 'bad' (the mark reaches the network), and for_test's gate: the folder
+    without its marker is refused, OLD carrying its marker is refused, and it carrying OLD's marker (if OLD has one)."""
+    import shutil
+    import tempfile
+    from lerobot.configs.policies import PreTrainedConfig
+    from lerobot.datasets import LeRobotDatasetMetadata
+    from lerobot.policies import make_pre_post_processors
+    from lerobot.policies.factory import make_policy
+    from lerobot.policies.utils import prepare_observation_for_inference
+    from lerobot.utils.constants import HF_LEROBOT_HOME
+
+    def meta_of(f):
+        repo = json.loads((pathlib.Path(f) / "train_config.json").read_text())["dataset"]["repo_id"]
+        return LeRobotDatasetMetadata(repo, root=HF_LEROBOT_HOME / repo)
+
+    def gate(f):
+        """for_test's answer for a folder: ('marker', spec) / ('none', None) / ('refused', message)."""
+        mt = meta_of(f)
+        try:
+            mm = v9.for_test(f, PreTrainedConfig.from_pretrained(f).input_features, mt.features, mt.stats["action"])
+        except SystemExit as e:
+            return "refused", str(e.code)
+        return ("none", None) if mm is None else ("marker", mm["spec"])
+
+    def copy(f, marker_from=None, drop=False):
+        """A copy of a policy folder's small files (no weights), its marker dropped or replaced (as refuse's)."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="v9outcome_"))
+        for x in pathlib.Path(f).iterdir():
+            if x.name != "model.safetensors":
+                shutil.copy(x, d / x.name)
+        if drop:
+            (d / v9.MARKER).unlink()
+        if marker_from is not None:
+            shutil.copy(pathlib.Path(marker_from) / v9.MARKER, d / v9.MARKER)
+        return d
+
+    folder = pathlib.Path(folder).resolve()
+    meta = meta_of(folder)
+    cfg = PreTrainedConfig.from_pretrained(folder)
+    m = v9.for_test(folder, cfg.input_features, meta.features, meta.stats["action"])
+    oc = None if m is None else m["settings"].get("outcome")
+    if not ok(oc is not None, f"{folder}: its marker has the outcome mark ({None if m is None else m['spec']})"):
+        return
+    n_read = int(meta.features[v9.OBS_STATE]["shape"][0])
+    ok(tuple(cfg.input_features[v9.OBS_STATE].shape) == (n_read + 1,),
+       f"its state input: {tuple(cfg.input_features[v9.OBS_STATE].shape)} = {n_read} joint readings + the mark")
+    mean, std = v9.saved_state_stats(folder)
+    dm = np.asarray(meta.stats[v9.OBS_STATE]["mean"], float)
+    dsd = np.asarray(meta.stats[v9.OBS_STATE]["std"], float)
+    ok(np.allclose(mean[:n_read], dm, rtol=1e-5, atol=1e-6) and np.allclose(std[:n_read], dsd, rtol=1e-5, atol=1e-6)
+       and mean[n_read] == 0.0 and std[n_read] == 1.0,
+       f"its saved state statistics: the dataset's for the joints, mean {mean[n_read]:g} / spread {std[n_read]:g} for "
+       "the mark")
+    cfg.pretrained_path, cfg.device = str(folder), "cpu"
+    pol = make_policy(cfg, ds_meta=meta).eval()
+    pre, post = make_pre_post_processors(policy_cfg=cfg, pretrained_path=str(folder),
+                                         preprocessor_overrides={"device_processor": {"device": "cpu"}})
+    seen = {}
+
+    def pre_spy(x):                                              # what the network is given, after the normaliser
+        y = pre(x)
+        seen["state"] = y[v9.OBS_STATE].detach().clone().reshape(-1)
+        return y
+
+    rng = np.random.default_rng(0)
+    frame = {}
+    for k, f in cfg.input_features.items():                      # made-up pictures, readings at the data's scale
+        if k.startswith(v9.IMG):
+            frame[k] = rng.integers(0, 256, (f.shape[1], f.shape[2], 3), dtype=np.uint8)
+        elif k == v9.OBS_STATE:
+            frame[k] = (dm + rng.normal(0, 1, n_read) * dsd).astype(np.float32)
+        else:
+            frame[k] = rng.normal(0, 1, f.shape).astype(np.float32)
+    want_j = (frame[v9.OBS_STATE].astype(np.float64) - mean[:n_read]) / (std[:n_read] + 1e-8)   # lerobot's eps
+    acts = {}
+    for label, value in v9.OUTCOME_VALUES.items():
+        pol.reset()
+        with torch.inference_mode():
+            x = prepare_observation_for_inference({k: v.copy() for k, v in frame.items()}, torch.device("cpu"),
+                                                  "outcome", "so101")
+            acts[label] = v9.select_action(pol, pre_spy, post, x, dict(m, **{v9.TEST_KEY: label}), {})
+        got = seen["state"]
+        ok(got.shape[0] == n_read + 1 and abs(float(got[-1]) - value) < 1e-6
+           and np.allclose(got[:n_read].double().numpy(), want_j, atol=1e-4),
+           f"'{label}': the network gets the joint readings normalised as before and the mark {float(got[-1]):+.6f} "
+           f"(want {value:+g})")
+    gap = float((acts["good"] - acts["bad"]).abs().max())
+    ok(gap > 0, f"the first command planned for 'good' differs from the one for 'bad' (largest difference {gap:.2e} "
+       "units): the mark reaches the network")
+    cases = [("the outcome save, as saved", folder, ("marker", m["spec"])),
+             ("the outcome save with its marker deleted", copy(folder, drop=True), ("refused", None))]
+    if old is not None:
+        cases.append(("OLD carrying the outcome save's marker", copy(old, marker_from=folder), ("refused", None)))
+        if v9.load_marker(old) is not None:
+            cases.append(("the outcome save carrying OLD's marker", copy(folder, marker_from=old), ("refused", None)))
+    for text, f, want in cases:
+        got = gate(f)
+        good = got[0] == want[0] and (want[1] is None or got[1] == want[1])
+        ok(good, f"{text}: {got[0]}" + (f" ({got[1][:110]})" if got[1] else ""))
+        if "v9outcome_" in str(f):
+            shutil.rmtree(f)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -477,6 +643,8 @@ def main():
     p.add_argument("pt", type=pathlib.Path)
     p.add_argument("folder", type=pathlib.Path)
     p.add_argument("--png", type=pathlib.Path, default=None)
+    p.add_argument("--labels", type=pathlib.Path, default=None,
+                   help="an outcome run's mark file, if not at the path its marker names (relative to the work folder)")
     p = sub.add_parser("replay")
     p.add_argument("folder", type=pathlib.Path)
     p.add_argument("--episode", type=int, default=0)
@@ -494,11 +662,16 @@ def main():
     p.add_argument("step5", type=pathlib.Path)
     p.add_argument("step7", type=pathlib.Path)
     p.add_argument("old", type=pathlib.Path)
+    p = sub.add_parser("outcome")
+    p.add_argument("folder", type=pathlib.Path)
+    p.add_argument("--old", type=pathlib.Path, default=None)
     a = ap.parse_args()
     if a.cmd == "unit":
         unit()
     elif a.cmd == "probe":
-        probe(a.pt, a.folder, a.png)
+        probe(a.pt, a.folder, a.png, a.labels)
+    elif a.cmd == "outcome":
+        outcome(a.folder, a.old)
     elif a.cmd == "replay":
         replay(a.folder, a.episode, a.plays)
     elif a.cmd == "same":

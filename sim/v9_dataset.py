@@ -20,6 +20,8 @@ class V9Dataset(LeRobotDataset):
       no_aug  camera names that get no augmentation
       dims    None, or the joints whose labels become offsets from the frame's stored reading
       units   None, or the spread of the noise on the joint readings, per joint, in the dataset's units
+      outcome (only with the spec's outcome=D, step 9) {"values": the mark per episode, "drop": D, "none": the value
+              of a dropped mark}: appended to the joint readings AFTER their noise (which covers the joints only)
     ⚠️ The random draws come from torch's global generator, which the data loader seeds differently in every
     worker; and the labels are built from the reading BEFORE the noise goes on it."""
 
@@ -36,6 +38,12 @@ class V9Dataset(LeRobotDataset):
             item[v9.ACTION] = v9.to_offsets(item[v9.ACTION], item[v9.OBS_STATE], s["dims"])
         if s["units"] is not None:
             item[v9.OBS_STATE] = item[v9.OBS_STATE] + torch.randn(s["units"].shape) * s["units"]
+        oc = s.get("outcome")
+        if oc is not None:
+            mark = float(oc["values"][int(item["episode_index"])])
+            if oc["drop"] > 0 and float(torch.rand(())) < oc["drop"]:
+                mark = oc["none"]
+            item[v9.OBS_STATE] = v9.with_outcome(item[v9.OBS_STATE], mark)
         return item
 
     def __getitem__(self, idx):

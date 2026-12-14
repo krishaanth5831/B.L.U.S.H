@@ -112,6 +112,7 @@ from cameras import CAM_IN_MODEL, RIG_FIXED  # noqa: E402
 import picture_store  # noqa: E402
 import plan_exec  # noqa: E402
 import v9_inputs  # noqa: E402
+import rollouts  # noqa: E402  (v9 step 9: --rollouts)
 import rescue  # noqa: E402
 import rrt  # noqa: E402
 import truss_ik  # noqa: E402
@@ -681,6 +682,21 @@ def main():
     ap.add_argument("--layout-jaw", choices=scene.JAWS, default=None,
                     help="decide every scene with THIS jaw in the model, run it with --jaw (SO101MujocoConfig."
                          "layout_jaw), so a v5 test list keeps its scenes on another jaw")
+    # v9 step 9 (K7 2026-12-14: "start step 9"; outputs/notes/2026-12-14_v9_step9/README.md): the policy's own runs as
+    # training data, and the test-time outcome mark of a checkpoint trained with V9 token outcome=D
+    ap.add_argument("--rollouts", default=None, metavar="REPO_ID",
+                    help="record EVERY scene as the policy plays it (success or failure) into this new local dataset, "
+                         "each episode with its outcome row (sim/rollouts.py); the test itself runs as without it")
+    ap.add_argument("--rollouts-like", default=None, metavar="REPO_ID",
+                    help="--rollouts: store like this local dataset (features + picture storage) instead of the "
+                         "checkpoint's own: a policy trained at 320x240 records full size like "
+                         "krish5831/blush_sim_teacher_v9_reset_p00, shrunk afterwards with scripts/downsample_dataset.py")
+    ap.add_argument("--rollouts-window", type=float, nargs=2, default=None, metavar=("BEFORE_S", "AFTER_S"),
+                    help="--rollouts: store only this many seconds before and after the first close of the jaw (no "
+                         "close: the closest approach to the stalk); default the whole scene")
+    ap.add_argument("--outcome-label", choices=tuple(v9_inputs.OUTCOME_VALUES), default=None,
+                    help="a checkpoint trained with the outcome mark (V9 token outcome=D): the mark this test gives it "
+                         f"(default {v9_inputs.TEST_LABEL!r}; 'bad' / 'none' are the sanity runs)")
     a = ap.parse_args()
     if a.world:
         ts.set_world(a.world)
@@ -702,6 +718,21 @@ def main():
         sys.exit("--slide-unless-blocked needs --slide-on-mm (how near the stalk it slides in)")
     if a.record_like is not None and not a.record:
         sys.exit("--record-like belongs to --record")
+    if a.rollouts is None and (a.rollouts_like is not None or a.rollouts_window is not None):
+        sys.exit("--rollouts-like / --rollouts-window belong to --rollouts")
+    if a.rollouts is not None:
+        # the stored runs must be the policy's own, as it is tested: no teacher, no injected noise, no picture
+        # diagnostics (the policy would see something other than what is stored)
+        bad = [n for n, on in (("--hybrid", a.hybrid), ("--record", a.record is not None), ("--dry-keep", a.dry_keep),
+                               ("--finisher", a.finisher is not None), ("--noise", a.noise > 0),
+                               ("--img-shift", bool(a.img_shift)), ("--cue-shift", a.cue_shift is not None),
+                               ("--start-frame recorded", a.start_frame == "recorded"),
+                               ("--start-claw", a.start_claw is not None), ("--codec-still", bool(a.codec_still)))
+               if on]
+        if bad:
+            sys.exit(f"--rollouts stores the policy's own runs as it is tested: not with {bad}")
+        if a.rollouts_window is not None and min(a.rollouts_window) < 0:
+            sys.exit("--rollouts-window: two lengths in seconds, 0 or more")
     if a.teacher_lineup:
         tt.V7_ALIGN = True
     if a.trigger in ("cut", "crate") and not a.hybrid:
@@ -760,6 +791,8 @@ def main():
     # planning frame's joint reading). None = a checkpoint from before v9: nothing below changes for it.
     # ⚠️ for_test exits when the checkpoint's own files say "v9 run" and the marker is missing or disagrees.
     v9 = v9_inputs.for_test(policy_path, getattr(pcfg, "input_features", {}), features, meta.stats["action"])
+    if v9 is not None and v9["settings"].get("outcome"):   # step 9: the mark this test gives (select_action appends it)
+        v9[v9_inputs.TEST_KEY] = a.outcome_label or v9_inputs.TEST_LABEL
     v9_memo = {}                          # the joint reading of the frame the current plan was made from
     print(v9_inputs.describe(v9), flush=True)
     if v9 is not None and v9["settings"]["offsets"]:
@@ -770,6 +803,15 @@ def main():
                                ("--unstretch", bool(a.unstretch)), ("--mc-dropout", bool(a.mc_dropout))) if on]
         if bad or getattr(pcfg, "temporal_ensemble_coeff", None) is not None:
             sys.exit(f"⚠️ this checkpoint plays offsets (its v9 marker): not built with {bad or 'temporal ensembling'}")
+    if v9 is not None and v9["settings"].get("outcome"):
+        # ⚠️ plan_exec plays the chunks through its own call (act_of's ex_ branch), which would drop the mark
+        bad = [n for n, on in (("--inference-delay", a.inference_delay is not None),
+                               ("--refine-aim", a.refine_aim is not None)) if on]
+        if bad:
+            sys.exit(f"⚠️ this checkpoint takes the outcome mark (its v9 marker): not built with {bad}")
+    elif a.outcome_label is not None:
+        sys.exit("⚠️ --outcome-label: this checkpoint was not trained with the outcome mark (no outcome in its v9 "
+                 "marker): the flag would change nothing")
     infer = fix_inference(policy, a.unstretch, a.mc_dropout, a.fix_from) if (a.unstretch or a.mc_dropout) else None
     ex, ex_label = None, None             # --inference-delay / --refine-aim: plan_exec.Executor plays the chunks
     if a.inference_delay is not None or a.refine_aim is not None:
@@ -1016,6 +1058,13 @@ def main():
         rec_gate = picture_store.Gate(plan_cams, cfg=r_store) if r_gated else None
         rec_obs_feats = {k: v for k, v in ds.features.items() if k != OBS_ENV_STATE}
         print(f"recording the teacher's finish into {HF_LEROBOT_HOME / a.record}", flush=True)
+    roll = None                               # --rollouts (v9 step 9): the policy's own runs, sim/rollouts.py
+    if a.rollouts:
+        roll = rollouts.Recorder.create(
+            a.rollouts, a.rollouts_like, robot, tap, rop, gt.TASK, ttg.ENV_NAMES, expert.FPS,
+            (features, gated, store_cfg, train_ds), a.rollouts_window,
+            dict(policy=str(policy_path), n_action_steps=getattr(pcfg, "n_action_steps", None),
+                 v9=None if v9 is None else v9["spec"]))
     out_dir = a.log_dir if a.log_dir is not None else HERE.parent / "outputs" / "eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     name = policy_path.parent.name if policy_path.name == "pretrained_model" else policy_path.name
@@ -1106,6 +1155,8 @@ def main():
             if a.video is not None:
                 a.video.mkdir(parents=True, exist_ok=True)
                 vid = SceneVideo(a.video / f"scene_{n:02d}_seed_{seed}.mp4", robot)
+            if roll is not None:
+                roll.begin(seed, env)
             while robot.d.time - t0 < EPISODE_S:
                 t_f = time.time()
                 jaw_pt = robot.d.xpos[gid] + robot.d.xmat[gid].reshape(3, 3) @ grip
@@ -1206,6 +1257,8 @@ def main():
                     if rec_gate is not None:
                         rec_gate.note(obs)
                     n_rec += 1
+                if roll is not None:                     # --rollouts: this frame's observation + the policy's command
+                    roll.frame(obs, sent, closest_live)
                 frames += 1
                 obs = robot.get_observation()
                 watch.step()
@@ -1415,6 +1468,8 @@ def main():
                 rec.update(would_keep=would, would_keep_why=why_w)
                 print(f"  {'🧪 would be kept' if would else '🧪 would not be kept: ' + why_w} (--dry-keep: nothing "
                       f"stored)", flush=True)
+            if roll is not None:                       # --rollouts: the scene stored with its outcome, kept either way
+                rec.update(roll.end(rec))
             results.append(rec)
             log.write(json.dumps(rec) + "\n"); log.flush()
             verdict = ("✅ success" if ok else
@@ -1482,6 +1537,8 @@ def main():
             ds.finalize()                              # ⚠️ the parquet is unreadable without it
             print(f"💾 {a.record}: {kept} episodes, local only ({HF_LEROBOT_HOME / a.record}); nothing pushed",
                   flush=True)
+        if roll is not None:
+            roll.close()                               # lerobot's finalize, then the part's own checks
         if results:
             s = sum(r["success"] for r in results)
             ens = getattr(pcfg, "temporal_ensemble_coeff", None)
@@ -1532,6 +1589,11 @@ def main():
                                blocked=sum(str(r.get("abandoned") or "").startswith("blocked") for r in results))
             if a.dry_keep:
                 summary.update(would_keep=sum(bool(r.get("would_keep")) for r in results))
+            if roll is not None:                       # v9 step 9: keys only when used, every other summary as before
+                summary.update(rollouts=a.rollouts, rollouts_like=a.rollouts_like, rollouts_window=a.rollouts_window,
+                               rollouts_kept=roll.kept)
+            if v9 is not None and v9_inputs.TEST_KEY in v9:
+                summary.update(outcome_label=v9[v9_inputs.TEST_KEY])
             log.write(json.dumps(summary) + "\n")
             held = f"; holds {summary['holds_ok']}/{len(holds)}" if holds else ""
             if "rescued" in summary:
