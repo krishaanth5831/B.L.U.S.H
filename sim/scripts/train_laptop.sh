@@ -63,28 +63,43 @@ STEPS=$((UPDATES * ACCUM))
 # saves every 1k updates (SAVE=2000), because checkpoints 1k updates apart scored 69-128 of 200 on the Kaggle v7
 # run, so one checkpoint alone says little. A different seed goes in through EXTRA="--seed=N".
 SAVE=${SAVE:-$((5000 * ACCUM))}
+# LR = the learning rate of every weight (backbone included, as the recipe has it). 3e-5 = v6b64's and v7's value, so
+# the default changes nothing. Added 2026-12-09 for the v9 rate experiments (K7: "lets experiment with higher
+# learning rates"): outputs/notes/2026-12-09_v9_rates/README.md. ⚠️ No warm-up here (ACT's preset has no scheduler).
+LR=${LR:-3e-5}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+# WORK = the checkout whose outputs/ the run is written to and where lerobot-train runs. The same as REPO unless
+# this script is started from a frozen copy of the repo (sim/scripts/gpu_chain.sh, 2026-12-09), which has no outputs/.
+WORK=${WORK:-$REPO}
+# V9 = the v9 changes to the policy's inputs and labels, a spec that sim/v9_inputs.py describes
+# ("noenv,crop=0.9,clawaug=0,jointnoise=1" = step 5, "offsets" = step 7; K7 2026-12-09: "yea do step 5, 6, 7").
+# Set: the training runs through sim/scripts/train_v9.py, which wraps lerobot's own train() and marks every save.
+# Unset: lerobot-train, and the command below is character for character what it was before.
+# ⚠️ With WATCH=1 the test unit below plays 100 actions per plan; an "offsets" run is read at 50 (the plan's
+# 30 to 50), so start those with WATCH=0 and test them through sim/scripts/gpu_chain.sh.
+V9=${V9:-}
+TRAIN=lerobot-train; [[ -n $V9 ]] && TRAIN="env V9=$V9 python -u $REPO/sim/scripts/train_v9.py"
 U=blush-$(echo "$RUN" | tr '_' '-')
 ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"   # MuJoCo 4.0.1 (K7 2026-11-21)
-[[ -e $REPO/outputs/train/$RUN ]] && { echo "$REPO/outputs/train/$RUN exists"; exit 1; }
+[[ -e $WORK/outputs/train/$RUN ]] && { echo "$WORK/outputs/train/$RUN exists"; exit 1; }
 echo "decoder cache: $DECODERS per data worker ($NVID video files in $DS)"
 systemd-run --user --unit="$U" --collect -q -p MemoryMax=12G -p MemorySwapMax=0 \
   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="B.L.U.S.H training $RUN" \
-  bash -c "$ENV && cd $REPO && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && lerobot-train \
+  bash -c "$ENV && cd $WORK && export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONPATH=$REPO/sim/plugin \
+    LEROBOT_VIDEO_DECODER_CACHE_SIZE=$DECODERS && $TRAIN \
     --dataset.repo_id=$DS --dataset.image_transforms.enable=true --dataset.video_backend=torchcodec \
     --policy.type=act --policy.device=cuda --policy.dropout=0.0 --policy.push_to_hub=false \
-    --policy.optimizer_lr=3e-5 --policy.optimizer_lr_backbone=3e-5 --policy.optimizer_weight_decay=1e-4 \
+    --policy.optimizer_lr=$LR --policy.optimizer_lr_backbone=$LR --policy.optimizer_weight_decay=1e-4 \
     --batch_size=$BATCH --accelerator.gradient_accumulation.steps=$ACCUM --num_workers=$WORKERS \
     --steps=$STEPS --save_freq=$SAVE --log_freq=200 --wandb.enable=false \
     --output_dir=outputs/train/$RUN --job_name=$RUN$EXTRA_Q > outputs/train_$RUN.log 2>&1"
-[[ $WATCH == 1 ]] || { echo "started $U ($UPDATES updates = $STEPS loop steps), no test unit (WATCH=0)"; exit 0; }
+[[ $WATCH == 1 ]] || { echo "started $U ($UPDATES updates = $STEPS loop steps, rate $LR${V9:+, V9=$V9}), no test unit (WATCH=0)"; exit 0; }
 # The test settings of every v6b64 score (the 57/100 of 20k): heldout_v5's 100 scenes, the policy looks every 100
 # frames, world crate23, rig base, both guards. --img-scale gives the policy the pictures it was trained on.
 ARGS="--headless --no-dr --no-yolo --n-action-steps 100 --world crate23 --layout-rig base --start-guard --clip-actions \
 --seeds-from heldout_v5.jsonl --scenes 100${SCALE:+ --img-scale $SCALE}"
 systemd-run --user --unit="$U-alone" --collect -q -p MemoryMax=7G -p MemorySwapMax=0 \
   bash -c "$ENV && cd $REPO/sim && export MUJOCO_GL=egl OMP_NUM_THREADS=2 && python -u pick_checkpoint.py \
-    $REPO/outputs/train/$RUN --watch --from-step $((FROM * ACCUM)) --until $STEPS -- $ARGS \
-    > $REPO/outputs/watch_${RUN}_alone.log 2>&1"
-echo "started $U ($UPDATES updates = $STEPS loop steps) and $U-alone (tests from update $FROM); logs in $REPO/outputs/"
+    $WORK/outputs/train/$RUN --watch --from-step $((FROM * ACCUM)) --until $STEPS -- $ARGS \
+    > $WORK/outputs/watch_${RUN}_alone.log 2>&1"
+echo "started $U ($UPDATES updates = $STEPS loop steps) and $U-alone (tests from update $FROM); logs in $WORK/outputs/"

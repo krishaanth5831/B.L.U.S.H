@@ -67,6 +67,18 @@
 > Still on the laptop: `blush_sim_teacher_v8_s5` (33 GB) and the 320x240 parts `blush_sim_teacher_v8s5_*` (7.8 GB,
 > not on Drive).
 
+> **2026-12-14: on the laptop only, no other copy yet** (not on the Hub, not on Drive; nothing uploaded without K7's
+> yes). Since 2026-12-14 the first row is the best policy so far (K7: "this will be our best policy now").
+>
+> | What | Where on the laptop | Size |
+> |---|---|---|
+> | policy: v9 step 6's cool-down, final weights. Play it with `--n-action-steps 25` (its config says 100): 157 of 200 on heldout_v5 + heldout_v7, 145 of 200 on `sim/heldout_v9.jsonl` | `outputs/keep/act_teacher_v9s5b64_step6_seed2000_cool20k_010000_final/` (read-only copy, sha256 in `SHA256SUMS`; the run itself in `outputs/train/act_teacher_v9s5b64_step6_seed2000{,_cool20k}/`) | 198 MB (runs 13 + 4.9 GB) |
+> | dataset `blush_sim_teacher_v9_s5`: v7_s5's 1,998 episodes + the 400 reset clips, 2,398 episodes, 1,001,868 frames, 320x240 | lerobot cache, `krish5831/blush_sim_teacher_v9_s5` | 31 GB |
+> | the 400 reset clips at the stalk (step 6), 16 parts of 25: `blush_sim_teacher_v9_reset_p00`-`p15` (640x480) and `_s5` (320x240) | lerobot cache, `krish5831/blush_sim_teacher_v9_reset_p*` | 3.5 + 1.5 GB |
+>
+> The 1,998 v7 episodes inside `blush_sim_teacher_v9_s5` are also on Drive (as `blush_sim_teacher_v7_s5`); the 400 reset
+> clips are not, so the laptop holds their only copy.
+
 LeRobot datasets (AV1 video) and policy checkpoints are too big for git, so they lived on
 the Hugging Face Hub under `krish5831` until 2026-11-30. This file is the record of what exists and
 what each one is for. Add a row the day something is made.
