@@ -13,13 +13,13 @@ sim, the eval logs, and the test-rig CAD.
 
 Source-available, not open source: see [License](#license).
 
-## Status (2026-11-22)
+## Status (2026-11-22; the policy row 2026-12-14)
 
 | Part | State |
 |---|---|
 | Sim: truss scenes, cut-and-hold fingers, scripted teacher | ✅ working; the teacher alone solves 86 of 100 held-out scenes on MuJoCo 3.8.1, 87 on 4.0.1 |
 | Sim datasets | ✅ teacher v5 dataset, 800 episodes, on the Hub (private); list in [`harvest/datasets.md`](harvest/datasets.md) |
-| Picking policy (ACT, trained in the sim) | ⚠️ `act_teacher_v5`: 19/100 alone, 60/100 with the teacher stepping in. Post-mortem in progress ([`sim/scripts/postmortem_v5/`](sim/scripts/postmortem_v5/README.md)); nothing trains or records until it is done |
+| Picking policy (ACT, trained in the sim) | Best so far (K7, 2026-12-14): v9 step 6's cool-down, final weights, re-planning every 25 actions (`--n-action-steps 25`; its saved config says 100): 157 of 200 on heldout_v5 + heldout_v7 and 145 of 200 on 200 new scenes (`sim/heldout_v9.jsonl`), policy alone, success = part of the truss in the crate. One training, on the laptop only for now. The story from v1 to v9: [`paper/`](paper/index.html) |
 | Simulator | MuJoCo 4.0.1 since 2026-11-21 (env `lerobot-mj4`); everything before that ran on 3.8.1 |
 | Ripeness gate (YOLO, real camera) | pretrained on public data only; no own claw-camera frames captured yet ([`ripeness/`](ripeness/README.md)) |
 | Real-rig recording / rollout scripts | written, **not yet run on the real arm** ([`harvest/`](harvest/README.md)) |
