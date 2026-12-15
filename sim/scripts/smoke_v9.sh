@@ -11,6 +11,9 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd); cd "$REPO"
 DS=${DS:-krish5831/blush_sim_teacher_v8s5_dagger_trial_nobackoff}   # 13 episodes, 5,155 frames, 155 MB (local)
+# ⚠️ Since 2026-12-15 (K7's Drive move) the pre-v9, step 5 and step 7 run folders named below are on Google Drive only
+# (01 Robotics data (Vinea)/Policies/blush_<run>/<run>_laptop_2026-12-14.tar): unpack them into outputs/train first,
+# or pass other folders through the variables.
 OLD=${OLD:-outputs/train/act_teacher_v7s5b64_seed2000_cool20k/checkpoints/010000/pretrained_model}  # a pre-v9 save
 ONLY=${ONLY:-}
 source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4
