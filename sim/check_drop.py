@@ -15,7 +15,8 @@ truss slip out of the jaw while the jaw stays shut. Per scene and per (kind, mod
   3. the default-off proof: the commands of the run, up to and with the frame the drop fires, are those of a run
      without any injector, bit for bit; a run with an inert injector (spec None) is compared over the whole run.
 PASS = 3 holds for every run, and in mode "jaw" every drop that fired lost the truss with the jaw shut and got its
-contact back. Mode "pads" is reported, not judged (2026-12-18: it left the truss hanging in the jaw once in 3).
+contact back. Mode "pads" is reported, not judged (2026-12-18, 40 scenes: in 37 of 80 drops it left the truss in
+the shut jaw for more than 1 s).
 
 Scene: as the standard test and the stage C reach check build it (world crate23, rig trio, layout rig base, jaw v5,
 no domain randomisation, settle 1 s, no start jitter). ⚠️ truss_scene.set_world before the robot is made. A scene

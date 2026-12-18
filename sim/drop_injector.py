@@ -50,9 +50,10 @@ import truss_ik
 import truss_scene as ts
 
 MODES = ("pads", "jaw")
-MODE = "jaw"                     # the default mode. check_drop.py, 2026-12-18: with "pads" a truss dropped at the cut
-#                                  once stayed hanging in the shut jaw (blade and finger plates still held it; it
-#                                  fell 3.7 s later, in the carry); with "jaw" it left within 0.07 s in every drop
+MODE = "jaw"                     # the default mode. check_drop.py, 2026-12-18, 40 scenes x 2 kinds: with "pads" the
+#                                  truss stayed in the shut jaw for more than 1 s in 37 of 80 drops (blade and finger
+#                                  plates still held it; the longest 7.3 s) and 12 of the 80 were still delivered; with
+#                                  "jaw" it left within 0.1 s in 80 of 80
 OFF_S = 0.2                      # the plan: "disabling the pad-stalk contact for about 0.2 s"
 CUT_SHARE = 0.8                  # the plan: "about 80 % of drops at the cut and 20 % during the carry, matching the
 #                                  23:5 split" (v7 laptop 20k: 23 lost at the cut, 5 later). The v9 policies' 32
