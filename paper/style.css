@@ -174,6 +174,10 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 td.r, th.r { text-align: right; }
 td.c, th.c { text-align: center; }
 tr.hi td, tr.hi th { background: var(--accent-wash); }
+/* 2026-12-19: a heading row inside a table body (Tables 10 and 15), and a totals row (Table 15) */
+tbody tr.grp th { white-space: normal; font-weight: 650; font-size: 0.68rem; color: var(--ink-2); background: var(--wash); }
+tr.tot td, tr.tot th { font-weight: 650; }
+tbody.g + tbody.g tr.grp th { border-top: 1px solid var(--rule); }   /* the last row of a body has no rule under it */
 td .bar { display: inline-block; height: 0.5rem; border-radius: 2px; background: var(--accent); vertical-align: middle; margin-right: 0.4rem; }
 .tbl .note { font-family: var(--sans); font-size: 0.68rem; color: var(--muted); margin-top: 0.5rem; line-height: 1.45; max-width: var(--measure); }
 .tbl.wide .note { margin-left: auto; margin-right: auto; }
@@ -224,6 +228,7 @@ footer.end { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--
   h3, h4 { break-after: avoid; }
   figure, .tbl, .callout, .vhead, .abstract, .glance, ol.lessons > li, ol.refs > li, tr { break-inside: avoid; }
   #lit .tbl { break-inside: auto; }   /* 2026-12-12: the long reading tables may break between rows; kept whole, the first left page 30 half empty */
+  tbody.g { break-inside: avoid; }    /* 2026-12-19: a table breaks between its groups of rows, not inside one (Table 10 left one row alone on the next page) */
   .tbl.long { break-inside: auto; }   /* 2026-12-13: Table 7 (33 rows after F1) may break between rows; kept whole, it left page 35 at 61 % */
   .tbl .scroll { overflow: visible; }
   a { color: inherit; text-decoration: none; }
