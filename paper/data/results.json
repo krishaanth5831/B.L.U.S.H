@@ -455,5 +455,15 @@
       "what_if_the_truss_in_hand_may_touch_the_floor": {"landings": 46, "a_plan_found": 2, "re_picked": 0},
       "what_if_the_clearance_rule_dropped_for_what_the_truss_lay_on": {"landings": 46, "a_plan_found": 30, "search_ended_without_a_plan": 9, "search_unfinished_at_300_s": 7, "clamped": 22, "carried_to_the_crate": 21, "re_picked": 5, "carried_trusses_that_lost_fruit": 16, "fruit_lost": 28, "fruit_lost_in_the_retreat": 12, "fruit_lost_in_the_carry": 16, "at_the_row": {"landings": 37, "a_plan_found": 29}, "aisle_floor": {"landings": 9, "a_plan_found": 1}, "plays_where_the_jaw_closed_without_clamping": 8}
     }
+  },
+
+  "harvest_time_and_stage_d_2026-12-20": {
+    "source": "Harvest time: the best policy's per-scene test logs (outputs/notes/2026-12-09_v9_rates/logs/step6_cool20k_final_n25 and fresh200_step6_final_n25), read by outputs/notes/2026-12-20_closeout/paper_closeout_2026-12-20.py (the same as landing_times.py there). t_crate = simulator seconds from the start of a scene to the first frame with every fruit of the truss inside the crate; aim_cut.t = the last frame before the cut; a success with only part of the truss in the crate has no t_crate. Stage D: outputs/notes/2026-12-19_v9_stageD/counts_2026-12-19.md (counts.py) and dp_sizes_2026-12-19.json (dp_sizes.py).",
+    "harvest_time_s": {
+      "old_lists": {"scenes": 200, "successes": 157, "with_a_landing_time": 148, "median": 13.1, "p10": 11.3, "p90": 19.0, "fastest": 9.3, "slowest": 38.6, "cut_median": 5.3, "carry_median": 7.5, "slow_20s_or_more": 14, "slow_closed_again": 6, "teacher_stepped_in": 0},
+      "new_list": {"scenes": 200, "successes": 145, "with_a_landing_time": 137, "median": 13.2, "p10": 11.7, "p90": 19.0, "fastest": 10.0, "slowest": 39.4, "cut_median": 5.5, "carry_median": 7.5, "slow_20s_or_more": 11, "slow_closed_again": 6, "teacher_stepped_in": 0}
+    },
+    "correction_at_the_close_at_most_of_200": {"old_lists": 8, "new_list": 21},
+    "diffusion_policy_default_size_weights": 293031014
   }
 }

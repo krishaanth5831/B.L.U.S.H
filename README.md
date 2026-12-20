@@ -13,18 +13,48 @@ sim, the eval logs, and the test-rig CAD.
 
 Source-available, not open source: see [License](#license).
 
-## Status (2026-11-22; the policy row 2026-12-14)
+## Status (2026-11-22; the policy row 2026-12-14; paused since 2026-12-20)
+
+**Paused since 2026-12-20.** K7: "we are done with doing blush on the so101 for now and i will pick back up when it
+feels like its needed". Nothing runs until then. Where to start again: [Resuming B.L.U.S.H](#resuming-blush).
 
 | Part | State |
 |---|---|
 | Sim: truss scenes, cut-and-hold fingers, scripted teacher | ✅ working; the teacher alone solves 86 of 100 held-out scenes on MuJoCo 3.8.1, 87 on 4.0.1 |
-| Sim datasets | ✅ teacher v5 dataset, 800 episodes, on the Hub (private); list in [`harvest/datasets.md`](harvest/datasets.md) |
-| Picking policy (ACT, trained in the sim) | Best so far (K7, 2026-12-14): v9 step 6's cool-down, final weights, re-planning every 25 actions (`--n-action-steps 25`; its saved config says 100): 157 of 200 on heldout_v5 + heldout_v7 and 145 of 200 on 200 new scenes (`sim/heldout_v9.jsonl`), policy alone, success = part of the truss in the crate. One training, on the laptop only for now. The story from v1 to v9: [`paper/`](paper/index.html) |
+| Sim datasets | ✅ teacher datasets v3 to v9 and step 9's recording, on Google Drive (the Hub holds none); where each one is: [`harvest/datasets.md`](harvest/datasets.md) |
+| Picking policy (ACT, trained in the sim) | Best so far (K7, 2026-12-14): v9 step 6's cool-down, final weights, re-planning every 25 actions (`--n-action-steps 25`; its saved config says 100): 157 of 200 on heldout_v5 + heldout_v7 and 145 of 200 on 200 new scenes (`sim/heldout_v9.jsonl`), policy alone, success = part of the truss in the crate. One training; on Google Drive and in `outputs/keep/`. A harvest takes a median 13 s of simulator time, start to truss in the crate. The story from v1 to v9: [`paper/`](paper/index.html) |
 | Simulator | MuJoCo 4.0.1 since 2026-11-21 (env `lerobot-mj4`); everything before that ran on 3.8.1 |
 | Ripeness gate (YOLO, real camera) | pretrained on public data only; no own claw-camera frames captured yet ([`ripeness/`](ripeness/README.md)) |
 | Real-rig recording / rollout scripts | written, **not yet run on the real arm** ([`harvest/`](harvest/README.md)) |
 | Cut-and-hold fingers | sim only; no printable CAD yet. The printable fin-ray gripper is for single fruit |
 | Test rig | wooden pipe-rail rig for two arms, designed ([`hardware/greenhouse/pipe_rail_rig/`](hardware/greenhouse/pipe_rail_rig/README.md)) |
+
+## Resuming B.L.U.S.H
+
+Where things stood on 2026-12-20, when K7 paused the work:
+
+- **The best policy** is v9 step 6's cool-down, final weights (one training, seed 2000), played at 25 actions per plan:
+  157 of 200 on heldout_v5 + heldout_v7 and 145 of 200 on the 200 new scenes of `sim/heldout_v9.jsonl`. Watch it
+  harvest one scene (a MuJoCo window; from `sim/` in `lerobot-mj4`):
+
+  ```bash
+  python eval_truss.py ../outputs/keep/act_teacher_v9s5b64_step6_seed2000_cool20k_010000_final/pretrained_model \
+      --no-dr --no-yolo --world crate23 --layout-rig base --start-guard --clip-actions --img-scale 0.5 \
+      --n-action-steps 25 --seeds-from heldout_v9.jsonl --scenes 1
+  ```
+
+  With `--headless --scenes 200 --log-dir <folder>` the same line is the 200-scene test.
+- **The story and the numbers:** the paper ([`paper/`](paper/index.html), v1 to v9) and the report
+  ([`reports/Policy generalisation and recovery.md`](reports/Policy%20generalisation%20and%20recovery.md)). The
+  report's table "What we still don't know, and the cheapest test for each" lists the open questions.
+- **Stage D stopped before anything was built.** Two questions of 2026-12-19 lapsed with the pause: a short GPU probe
+  of how large a Diffusion Policy trains on the laptop, and whether to build rank 9's small RL correction at the
+  close (at most 8 of 200 scenes to win on the old lists and 21 on the new list). No re-pick is built (K7,
+  2026-12-19).
+- **The data is on Google Drive**, not on the laptop: [`harvest/datasets.md`](harvest/datasets.md) has the table and
+  the command that rebuilds a dataset from Drive. The laptop keeps the best policy, each dataset's `meta/` and the
+  notes' `.md` files.
+- Nothing trains, records or runs on Colab or Kaggle without K7's go.
 
 ## Setup
 
@@ -133,9 +163,9 @@ policy gets that box and cut point as numbers.
 | Frozen test split | **this repo**, `ripeness/data/splits.yaml` | Must never change once made |
 | Released ripeness weights (a few MB) + results | **this repo**, `ripeness/models/` | Small, and they need to be versioned with the data they came from |
 | Public pretraining sets (Laboro, Mendeley, tomatOD) | local only, gitignored, `ripeness/data/public/` | Two are non-commercial. The repo holds the download notes, not the images. |
-| LeRobot episode datasets (video), sim and real | **Hugging Face Hub**, private, listed in [`harvest/datasets.md`](harvest/datasets.md); lerobot caches what it needs in `~/.cache/huggingface/lerobot/krish5831/` | Hundreds of MB of video. GitHub rejects files over 100 MB. |
-| Policy checkpoints | `outputs/train/` (local, gitignored) or the Hub, same manifest | Same reason |
-| Training runs, eval logs, notes (`runs/`, `outputs/`), sim attempt and state logs (`~/.cache/blush_sim/`) | local only, gitignored | Scratch |
+| LeRobot episode datasets (video), sim and real | **Google Drive**, `MyDrive/01 Robotics data (Vinea)/Datasets/`, listed in [`harvest/datasets.md`](harvest/datasets.md) (the Hub only as a pass-through for one run or one transfer); lerobot's cache `~/.cache/huggingface/lerobot/krish5831/` keeps each dataset's `meta/`, which the tests read | Gigabytes of video. GitHub rejects files over 100 MB. |
+| Policy checkpoints | Drive, `Policies/<run>/` (each run as a tar); new runs train into `outputs/train/` (local, gitignored); the best policy is also in `outputs/keep/` | Same reason |
+| Training runs, eval logs, notes (`runs/`, `outputs/`), sim attempt and state logs (`~/.cache/blush_sim/`) | local, gitignored; copied to Drive `Logs and outputs/` at each clean-up (the last on 2026-12-20) | Scratch |
 
 ⚠️ Git LFS is not installed on the laptop. If the claw-camera data outgrows plain git, install `git-lfs` and move
 `ripeness/data/raw/**` to LFS then. Don't do it half-way.

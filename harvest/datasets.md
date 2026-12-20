@@ -1,5 +1,34 @@
 # Dataset + checkpoint manifest
 
+> **2026-12-20: B.L.U.S.H on the SO-101 is paused, and this table says where everything is.** K7 (verbatim): "ok then
+> just do the final housekeeping delete all redundant files, and upload whatever needs to be uploaded to the drive then
+> make sure to document everything and organize the drive and then we are done with doing blush on the so101 for now
+> and i will pick back up when it feels like its needed". The Hub holds nothing of B.L.U.S.H. Everything is under
+> `MyDrive/01 Robotics data (Vinea)/` (its `README.txt` has the same table), and each laptop copy is deleted only after
+> its Drive copy has been read back from Drive and checked by sha256 (reports in `Checksums/`; the record of the
+> close-out is `outputs/notes/2026-12-20_closeout/README.md`).
+>
+> | What | On Drive | On the laptop |
+> |---|---|---|
+> | **The best policy**: v9 step 6, seed 2000, the cool-down's final weights. Play it with `--n-action-steps 25` (its config says 100): 157 of 200 on heldout_v5 + heldout_v7, 145 of 200 on `sim/heldout_v9.jsonl`; a harvest takes a median 13 s of simulator time (start to truss in the crate) | `Policies/blush_act_teacher_v9s5b64_step6_seed2000_cool20k/BEST POLICY - final weights at 10000 updates (play at 25 actions per plan)/` (the plain files, 2026-12-20), and the whole run as a tar in the same folder (2026-12-15) | kept: `outputs/keep/act_teacher_v9s5b64_step6_seed2000_cool20k_010000_final/` |
+> | Every other training run, v3 to v9 step 9 | `Policies/blush_act_teacher_<run>/`, one tar per run (2026-12-03 to 2026-12-19) | deleted once read back |
+> | `blush_sim_teacher_v7_s5` (1,998 episodes, 320x240) | `Datasets/blush_sim_teacher_v7_s5/`, whole (from the Hub, 2026-12-12; equal to the laptop's copy file by file) | `meta/` only (the tests read it) |
+> | `blush_sim_teacher_v8_s5` (2,334 episodes, the merged v8 set) | `Datasets/blush_sim_teacher_v8_s5/`, whole (2026-12-06; equal file by file) | `meta/` only |
+> | `blush_sim_teacher_v9_s5`, the best policy's training set (v7_s5 + the 400 reset clips, 2,398 episodes) | `Datasets/blush_sim_teacher_v9_s5/`: the 15 files no other folder holds, and `RESTORE.json` | `meta/` only |
+> | `blush_sim_teacher_v9_policy_v1_s5`, step 9's training set (v9_s5 + 2,000 of the best policy's runs, 4,398 episodes) | `Datasets/blush_sim_teacher_v9_policy_v1_s5/`: 58 files and `RESTORE.json` | `meta/` only |
+> | The 400 reset clips of step 6, in 16 parts | `Datasets/blush_sim_teacher_v9_reset (640x480, ...)` (2026-12-20) and `..._reset_s5 (320x240, ...)` (2026-12-19), tars | deleted once read back |
+> | Step 9's recording, 2,000 runs of the best policy, in 40 parts | `Datasets/blush_sim_policy_v1 (640x480, ...)` and `..._s5 (320x240, ...)`, tars (2026-12-19) | deleted once read back |
+> | The two v8 DAgger rounds at 320x240 (640x480 on Drive since 2026-12-03) | `Datasets/blush_sim_teacher_v8s5_straight (...)` and `..._v8s5_dagger (...)`, tars (2026-12-20) | deleted once read back |
+> | Notes and logs, `outputs/notes/` | `Logs and outputs/blush_notes_2026-12-14/`, `..._2026-12-17_step9/` and `..._2026-12-20_final/`, a tar per notes folder | the `.md` files |
+> | The rest of `outputs/`, `~/.cache/blush_sim/`, `runs/`, the YOLO training data | `Logs and outputs/blush_outputs_2026-12-20/`, tars | deleted once read back |
+>
+> **Rebuilding v9_s5 or step 9's set.** Where Drive is mounted (Colab):
+> `python sim/scripts/restore_dataset_from_drive.py --drive /content/drive/MyDrive --dataset blush_sim_teacher_v9_s5 --out /content/blush_sim_teacher_v9_s5`.
+> It copies every file named in `RESTORE.json` from the Drive folder that holds its bytes (mostly v8_s5) and checks
+> each by sha256. For the laptop, push the result to a private Hub repo from Colab and let lerobot fetch it, or use
+> `--map` with downloaded folders. Tested on the laptop on 2026-12-20: both were rebuilt from the round 4 files and
+> v8_s5, every file equal. v7_s5 and v8_s5 are plain folders and need no rebuilding.
+
 > **Since 2026-11-30 everything below lives on K7's Google Drive, not the Hub** (K7: "keep v7 on drive, and also put
 > all the datasets and training policy checkpoins on the drive and free up the hub"). All 17 `krish5831` repos (14
 > datasets, 3 model repos, ~90 GB) were copied to `MyDrive/01 Robotics data (Vinea)/hf_backup_2026-11-30/datasets/<name>` and
