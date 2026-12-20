@@ -294,6 +294,12 @@ corrected 2026-11-27 late; notes section 29.)
   drive"): `MyDrive/01 Robotics data (Vinea)/Sim states/blush_sim_states_2026-11-28.tar` on K7's own Google Drive, one tar of that
   second copy as it was on 2026-11-28 (3,835,074,560 bytes, sha256 6f7608514ccabf94...0d9efb8e6, a README.txt
   beside it), put there by `colab_states_to_drive.ipynb` and read back through the Drive mount with that sha256.
+  ⚠️ **Since 2026-12-15 the Drive copies are the only ones** (K7 2026-12-14: "make sure that it's all on the drive and
+  then delete it on the laptop"): both laptop folders are empty. The 97 sessions up to 2026-11-28 are in that tar (a
+  tar of the laptop's second copy made on 12-15 had its very sha256); the 36 later sessions (2026-11-29 to 12-13)
+  are in `Sim states/blush_sim_states_sessions_20261129_to_20261213.tar` (read back from Drive against the laptop's
+  sha256). `remake_pictures.py` and the scripts under `whatif/` that read states need them unpacked into
+  `~/.cache/blush_sim/states` again.
 - **The 600 new** come from seed plans (`sim/seed_plan_v6`: one list of scenes per part of 25 episodes, made by
   `scripts/v6_seed_plan.py` from a census of the fresh seeds 10100000-10104499): old + new together level over
   where the truss hangs (4 row parts x 3 heights, 106-107 episodes each instead of 35-87), 60 of them nothing-ripe.

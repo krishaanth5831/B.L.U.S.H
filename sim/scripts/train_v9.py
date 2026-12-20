@@ -25,6 +25,13 @@ The hooks:
      the frames within 0.5 s of a close's start (v9_inputs.near_frames, from the stored jaw command) are in every
      pass W times, the others once, through a subclass of lerobot's EpisodeAwareSampler put in its place
      (near_close_sampler)
+  5. the outcome mark (spec outcome=D, step 9; K7 2026-12-14: "start step 9"): one more number after the joint
+     readings, the mark of the sample's episode from the dataset's mark file (outputs/v9_outcome/<user>__<name>.jsonl
+     under the work folder, as the offset statistics; sim/rollouts.py writes it), D of the samples get 0 instead
+     (sim/v9_dataset.py). The policy's state input becomes 7 numbers and the normaliser's statistics for the 7th are
+     mean 0 / spread 1, so the mark arrives as +1 / -1 / 0. ⚠️ lerobot rebuilds the normaliser from the dataset's
+     statistics on every start that is not a resume (hook 3's note), so a cool-down needs this hook too, and the hook
+     refuses a start folder whose saved state statistics or mark file differ.
   + every policy folder lerobot saves gets the marker (PreTrainedPolicy._save_pretrained is what both the
      checkpoint and its running-average copy go through).
 On a resume the settings come from the marker of the save being resumed, never from the environment.
@@ -44,15 +51,41 @@ import torch
 
 SIM = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM))
+import rollouts  # noqa: E402  (step 9's mark files)
 import v9_dataset  # noqa: E402  (imports lerobot's dataset class: about 5 s)
 import v9_inputs as v9  # noqa: E402
 
 STATS_DIR = pathlib.Path("outputs/v9_offset_stats")      # under the work folder the training runs in (cwd)
+LABELS_DIR = pathlib.Path(rollouts.LABELS_SUBDIR)        # the same: outputs/v9_outcome
 CHUNK = 100                                              # ACT's chunk_size in every B.L.U.S.H recipe (the default)
+# hook 5: the 7th number's entries in the normaliser's statistics. Only mean and std are read (ACT normalises STATE
+# with MEAN_STD, lerobot configuration_act.py normalization_mapping); the others are set so every key holds 7 numbers.
+# Fixed, not measured (Claude's choice, 2026-12-14): measured ones would move "good" with the share of good episodes.
+OUTCOME_STATS = {"mean": 0.0, "std": 1.0, "min": -1.0, "max": 1.0, "q01": -1.0, "q10": -1.0, "q50": 0.0, "q90": 1.0,
+                 "q99": 1.0}
 
 
 def stats_file(repo_id, chunk=CHUNK):
     return STATS_DIR / f"{repo_id.replace('/', '__')}__chunk{chunk}.json"
+
+
+def labels_file(repo_id):
+    return LABELS_DIR / rollouts.labels_name(repo_id)
+
+
+def outcome_state_stats(state_stats, extra):
+    """The dataset's statistics of the joint readings with `extra` entries appended per key (OUTCOME_STATS); 'count'
+    stays as it is. Exits on a key it does not know (a new lerobot statistic would otherwise be left 6 long)."""
+    out = {}
+    for k, val in state_stats.items():
+        arr = np.asarray(val)
+        if k == "count":
+            out[k] = val
+            continue
+        if k not in OUTCOME_STATS or arr.ndim != 1:
+            sys.exit(f"⚠️ outcome: the dataset's state statistics hold {k!r} {arr.shape}: not built for it")
+        out[k] = np.concatenate([arr.astype(np.float64), np.full(extra, OUTCOME_STATS[k])]).astype(arr.dtype)
+    return out
 
 
 def make_offset_stats(repo_id):
@@ -192,9 +225,54 @@ def hook_dataset(ds, cfg, settings, spec, start, resume_dir, box=None):
             raise RuntimeError("v9: nearstalk needs the box main() passes")
         box["near"] = near
         print(f"v9: near the stalk: {near_summary}", flush=True)
+    # ---- 5. the outcome mark (step 9): the marks, the policy's state input one number longer, its statistics
+    oc, oc_labels, oc_values = settings.get("outcome"), None, None
+    if oc:
+        from lerobot.configs.types import PolicyFeature
+        src = start or resume_dir
+        lab = labels_file(cfg.dataset.repo_id)
+        if not lab.exists():
+            sys.exit(f"⚠️ outcome: no marks for {cfg.dataset.repo_id} ({lab}, under the work folder): write them with "
+                     f"python sim/rollouts.py labels {cfg.dataset.repo_id} <the merged datasets in order>")
+        if ds.episodes is not None:
+            sys.exit("⚠️ outcome with a subset of the episodes is not built (the marks cover the whole dataset)")
+        try:
+            oc_values, digest_l, oc_labels = rollouts.read_labels(lab, ds.meta.total_episodes)
+        except ValueError as e:
+            sys.exit(f"⚠️ outcome: {e}")
+        oc_labels = dict(file=str(lab), sha256=digest_l, **oc_labels)
+        if src is not None:                        # a cool-down or a resume: the very marks its start trained on
+            had = (v9.load_marker(src) or {}).get("outcome_labels") or {}
+            if had.get("sha256") != digest_l:
+                sys.exit(f"⚠️ outcome: {lab} is not the mark file {src} trained on (sha256 {had.get('sha256')})")
+        extra, n_read = int(oc["state_extra"]), int(feats[v9.OBS_STATE]["shape"][0])
+        if not pol.input_features:                 # a fresh training without noenv: what lerobot would take
+            pf = dataset_to_policy_features(feats)
+            pol.input_features = {k: f for k, f in pf.items() if f.type is not FeatureType.ACTION}
+        st = pol.input_features[v9.OBS_STATE]
+        if src is None:
+            if tuple(st.shape) != (n_read,):
+                sys.exit(f"⚠️ outcome: a fresh training whose state input is {tuple(st.shape)}, not the dataset's "
+                         f"({n_read},)")
+            pol.input_features[v9.OBS_STATE] = PolicyFeature(type=st.type, shape=(n_read + extra,))
+        elif tuple(st.shape) != (n_read + extra,):
+            sys.exit(f"⚠️ outcome: the policy this run starts from takes a state of {tuple(st.shape)}, not "
+                     f"({n_read + extra},)")
+        new_st = outcome_state_stats(ds.meta.stats[v9.OBS_STATE], extra)
+        ds.meta.stats[v9.OBS_STATE] = new_st
+        if src is not None:                        # its saved statistics must be the ones lerobot is about to put in
+            mean, std = v9.saved_state_stats(src)
+            same = lambda x, y: np.allclose(x, y, rtol=1e-5, atol=1e-6)  # noqa: E731  (float32 saved, float64 here)
+            if not (same(mean, new_st["mean"]) and same(std, new_st["std"])):
+                sys.exit(f"⚠️ outcome: the state statistics saved in {src} are not this dataset's plus the mark's")
+        print(f"v9: outcome marks {lab}: {oc_labels['good']} good / {oc_labels['bad']} bad episodes "
+              f"({oc_labels['sources']}), {oc['drop']:.0%} dropped to 0 in training; state input "
+              f"{tuple(pol.input_features[v9.OBS_STATE].shape)}", flush=True)
     if type(ds) is not v9_dataset.LeRobotDataset:
         sys.exit(f"⚠️ v9: train() built a {type(ds).__name__}, the hooks are written for a plain LeRobotDataset")
     ds._v9 = dict(cams=cams, crop=crop, aug=aug, no_aug=sorted(no_aug), dims=off["dims"] if off else None, units=units)
+    if oc:                                         # only when asked: the dict of every other run stays as it was
+        ds._v9["outcome"] = dict(values=oc_values, drop=float(oc["drop"]), none=float(oc["values"]["none"]))
     ds.__class__ = v9_dataset.V9Dataset
     marker = dict(version=v9.VERSION, spec=spec, settings=settings, dataset=cfg.dataset.repo_id,
                   near_close_frames=near_summary,
@@ -205,6 +283,8 @@ def hook_dataset(ds, cfg, settings, spec, start, resume_dir, box=None):
                       std=[float(x) for x in ds.meta.stats[v9.ACTION]["std"]]),
                   lerobot_augmentation="on" if aug is not None else "off", pictures="uint8 (cropped as bytes)",
                   written_by="sim/scripts/train_v9.py")
+    if oc:                                         # only when asked: every other marker keeps its bytes
+        marker["outcome_labels"] = oc_labels
     print(f"v9: {v9.describe(marker)}", flush=True)
     ins = sorted(pol.input_features) if pol.input_features else "(lerobot takes every dataset feature)"
     print(f"v9: inputs {ins}; "

@@ -71,8 +71,10 @@ ENV="source ~/miniforge3/etc/profile.d/conda.sh && conda activate lerobot-mj4"  
 # test200.sh's FLAGS, character for character (the 200-scene settings since stage A)
 FLAGS="--headless --no-dr --no-yolo --world crate23 --layout-rig base --start-guard --clip-actions --img-scale 0.5 --n-action-steps 100"
 [[ $DRY = 1 ]] && PFX=dryc || PFX=blush-t200
-# the checkpoint of the one-scene checks: v7 laptop 20k, the reference policy of every table (122 of 200)
-SMOKE_CKPT=${SMOKE_CKPT:-$TR/act_teacher_v7s5b64/checkpoints/040000/pretrained_model}
+# the checkpoint of the one-scene checks: the best policy (step 6's cool-down, 157 of 200 at 25 actions per plan).
+# Until 2026-12-15 it was v7 laptop 20k (act_teacher_v7s5b64/checkpoints/040000, 122 of 200): that run lives on
+# Google Drive only since K7's Drive move, and a `tree` or `check` line fails on a missing folder.
+SMOKE_CKPT=${SMOKE_CKPT:-$TR/act_teacher_v9s5b64_step6_seed2000_cool20k/checkpoints/010000/pretrained_model}
 say() { echo "$(date '+%a %H:%M:%S') $*"; }
 active() { systemctl --user is-active -q "$1"; }
 abs() { if [[ $1 = /* ]]; then echo "$1"; else echo "$WORK/$1"; fi; }

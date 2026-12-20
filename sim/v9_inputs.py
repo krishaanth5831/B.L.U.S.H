@@ -16,8 +16,14 @@ A v9 run is described by a short spec, comma separated (the V9 variable of train
                  times as often as the others (plan rank 6: "Windows near the stalk drawn 3x as often"): every pass
                  over the data holds each window once and each near window 3 times, shuffled; the test changes
                  nothing for it
+  outcome=0.3    step 9 (plan rank 9, K7 2026-12-14: "start step 9"): one more number after the joint readings, the
+                 outcome mark of the sample's episode (+1 good, -1 bad; the marks come from a file per dataset, see
+                 train_v9.py hook 5); that share of the training samples gets 0 ("unknown") instead (RECAP, arXiv
+                 2511.14759, Appendix A-F: "30% of the time"). At test the mark is "good" unless the test says
+                 otherwise (eval_truss.py --outcome-label)
 Step 5 = "noenv,crop=0.9,clawaug=0,jointnoise=1"; step 7 = "offsets"; step 6 = "nearstalk=3" (on v7_s5 + the resets,
-K7 2026-12-13: "go ahead with step 6 training").
+K7 2026-12-13: "go ahead with step 6 training"); step 9 = "nearstalk=3,outcome=0.3" (proposed in
+outputs/notes/2026-12-14_v9_step9/README.md: the form is Claude's, not K7's).
 
 Every policy folder such a run saves carries MARKER (blush_v9.json: the settings, the noise in the dataset's units,
 the offset statistics' digest). eval_truss.py reads it through for_test(), which REFUSES a checkpoint whose own files
@@ -55,6 +61,12 @@ CLOSE_CMD = 10.0                  # eval_truss.py's own "first closing": the jaw
 OPEN_CMD = 20.0                   # (sim/scripts/close_timing.py, CLOSE_CMD and its docstring)
 NEAR_S = 0.5                      # the report's row: "within ±0.5 s of the close starting"
 FPS = 30                          # every B.L.U.S.H dataset (info.json "fps": 30)
+# outcome=D (step 9): the mark's values. Claude's choice (2026-12-14): +1 / -1 for the two outcomes, 0 for "unknown"
+# (a dropped mark), the same scale as the normalised joint readings; train_v9.py gives the 7th number mean 0 and
+# spread 1 in the normaliser, so these values reach the model unchanged whatever the share of good episodes
+OUTCOME_VALUES = {"good": 1.0, "bad": -1.0, "none": 0.0}
+TEST_LABEL = "good"               # RECAP tests with the indicator positive (arXiv 2511.14759, Sec. VI-B: beta = 1)
+TEST_KEY = "test_outcome_label"   # set on the marker dict by eval_truss.py for one test; never written to a file
 
 
 # ---------------------------------------------------------------------------------------------- the spec, the marker
@@ -86,11 +98,17 @@ def parse_spec(spec):
             # ⚠️ only set when asked: the markers of the step 5 and 7 runs have no such key, and a cool-down compares
             # its settings with its start's marker as whole dicts (train_v9.py)
             s["near_close"] = {"weight": w, "window_s": NEAR_S, "close_cmd": CLOSE_CMD, "open_cmd": OPEN_CMD}
+        elif k == "outcome" and v:
+            drop = float(v)
+            if not 0.0 <= drop < 1.0:
+                raise ValueError(f"outcome={v}: the share of samples whose mark is dropped, 0 or more and below 1")
+            # ⚠️ only set when asked, as near_close: older markers have no such key (whole-dict comparisons)
+            s["outcome"] = {"drop": drop, "values": dict(OUTCOME_VALUES), "state_extra": 1}
         else:
             raise ValueError(f"V9 spec: {tok!r} not understood (noenv, crop=F, clawaug=0, jointnoise=DEG, offsets, "
-                             f"nearstalk=W)")
+                             f"nearstalk=W, outcome=D)")
     if not (s["drop_env_state"] or s["crop"] or s["no_aug_cams"] or s["state_noise_deg"] or s["offsets"]
-            or s.get("near_close")):
+            or s.get("near_close") or s.get("outcome")):
         raise ValueError("V9 spec is empty")
     return s
 
@@ -222,6 +240,23 @@ def to_absolute(action, state, dims=ARM_DIMS):
     return out
 
 
+# ------------------------------------------------------------------------------------------------- the outcome mark
+def with_outcome(state, value):
+    """The joint readings (..., 6) with the outcome mark appended as one more number (..., 7): the ONE function the
+    training (v9_dataset.py) and the test (select_action) both call. A new tensor; state is untouched."""
+    mark = torch.full(state.shape[:-1] + (1,), float(value), dtype=state.dtype, device=state.device)
+    return torch.cat([state, mark], dim=-1)
+
+
+def state_extra(input_features, ds_features):
+    """How many numbers a checkpoint's state input has beyond the dataset's joint readings (0 before step 9, 1 with
+    the outcome mark). input_features: PolicyFeature values (config.json); ds_features: the dataset's info.json ones."""
+    f, d = input_features.get(OBS_STATE), ds_features.get(OBS_STATE)
+    if f is None or d is None:
+        return 0
+    return int(tuple(f.shape)[0]) - int(list(d["shape"])[0])
+
+
 # ----------------------------------------------------------------------------------------------------- the test side
 def saved_action_stats(folder):
     """(mean, std) of the action as a policy folder's own un-normaliser holds them (numpy, per joint)."""
@@ -231,6 +266,17 @@ def saved_action_stats(folder):
         raise FileNotFoundError(f"{folder}: {len(f)} un-normaliser files, expected 1")
     d = load_file(str(f[0]))
     return d["action.mean"].double().numpy(), d["action.std"].double().numpy()
+
+
+def saved_state_stats(folder):
+    """(mean, std) of the joint readings as a policy folder's own normaliser holds them (numpy; 7 numbers for an
+    outcome checkpoint). The preprocessor's normaliser file: step 3 in every save of 2026-12 (its index is globbed)."""
+    from safetensors.torch import load_file
+    f = sorted(pathlib.Path(folder).glob("policy_preprocessor_step_*_normalizer_processor.safetensors"))
+    if len(f) != 1:
+        raise FileNotFoundError(f"{folder}: {len(f)} normaliser files, expected 1")
+    d = load_file(str(f[0]))
+    return d[OBS_STATE + ".mean"].double().numpy(), d[OBS_STATE + ".std"].double().numpy()
 
 
 def offset_sign(saved_mean, saved_std, ds_mean, ds_std):
@@ -253,15 +299,22 @@ def for_test(policy_path, input_features, ds_features, ds_action_stats):
     except FileNotFoundError:      # no mean/std un-normaliser file: not a checkpoint train_v9.py can have written
         sign = 0.0                 # with offsets (every ACT save has the file: all 13 runs in outputs/train, 12-09)
     offs = sign > OFFSET_SIGN
+    extra = state_extra(input_features, ds_features)     # step 9: 1 = the outcome mark after the joint readings
     m = load_marker(policy_path)
     if m is None:
-        if no_env or offs:
+        if no_env or offs or extra:
             sys.exit(f"⚠️ {policy_path} has no {MARKER}, but its own files say it is a v9 run ("
                      + ", ".join(x for x in ("the target numbers are not among its inputs" if no_env else "",
-                                             f"its action statistics sit {sign:.2f} from the dataset's" if offs else "")
+                                             f"its action statistics sit {sign:.2f} from the dataset's" if offs else "",
+                                             f"its state input has {extra:+d} numbers beside the dataset's joint "
+                                             f"readings" if extra else "")
                                  if x) + "): refusing to test it with the wrong inputs")
         return None
     s = m["settings"]
+    want = int(s["outcome"]["state_extra"]) if s.get("outcome") else 0
+    if extra != want:
+        sys.exit(f"⚠️ {policy_path}: the marker says {want} number(s) after the joint readings (the outcome mark), the "
+                 f"checkpoint's state input has {extra:+d}")
     if bool(s["drop_env_state"]) != no_env:
         sys.exit(f"⚠️ {policy_path}: the marker says target numbers dropped = {bool(s['drop_env_state'])}, the "
                  f"checkpoint's inputs say {no_env}")
@@ -280,15 +333,19 @@ def describe(m):
     if m is None:
         return "no v9 marker: inputs and actions as before v9"
     s = m["settings"]
-    nc = s.get("near_close")
+    nc, oc = s.get("near_close"), s.get("outcome")
     train_only = [x for x in (
         f"joint-reading noise {s['state_noise_deg']:g} deg" if s["state_noise_deg"] else "",
         f"no augmentation on {', '.join(s['no_aug_cams'])}" if s["no_aug_cams"] else "",
-        f"windows within {nc['window_s']:g} s of a close's start drawn {nc['weight']:g}x as often" if nc else "") if x]
+        f"windows within {nc['window_s']:g} s of a close's start drawn {nc['weight']:g}x as often" if nc else "",
+        f"{oc['drop']:.0%} of the marks dropped to 0" if oc else "") if x]
+    label = m.get(TEST_KEY, TEST_LABEL)
     return "v9 marker (" + m.get("spec", "?") + "): " + "; ".join(x for x in (
         "the target numbers are not an input" if s["drop_env_state"] else "",
         f"centre crop {s['crop']['frac']:g} on {', '.join(s['crop']['cams'])}" if s["crop"] else "",
         f"arm joints {s['offsets']['dims']} played as offsets from the planning frame's reading" if s["offsets"]
+        else "",
+        f"the outcome mark after the joint readings, this test gives it '{label}' ({oc['values'][label]:+g})" if oc
         else "",
         f"(training only: {'; '.join(train_only)})" if train_only else "") if x)
 
@@ -306,18 +363,23 @@ def centre(x, m):
 def select_action(pol, pre, post, x, m, memo):
     """One un-normalised action of a policy for the batch x (as lerobot's prepare_observation_for_inference built it),
     through the policy's OWN select_action, with the marker's test-time halves around it:
-      before: the centre crop on the marker's cameras (centre_crop, the function the training used);
+      before: the centre crop on the marker's cameras (centre_crop, the function the training used); the outcome mark
+              appended to the joint readings (m[TEST_KEY], default TEST_LABEL: "good");
       after:  the joint reading of the frame the current plan was made from, added back on the offset joints.
     memo: a dict the caller keeps per policy and clears at every scene's start (it holds that reading).
     m None: exactly post(pol.select_action(pre(x))), nothing else touched.
     ⚠️ Offsets need ACT's own queue (one plan, then its actions in order): the caller refuses temporal ensembling,
-    plan_exec and --first-plan-steps for such a checkpoint."""
+    plan_exec and --first-plan-steps for such a checkpoint. ⚠️ plan_exec (--inference-delay / --refine-aim) bypasses
+    this call, so it would drop the outcome mark: the caller refuses it for an outcome checkpoint."""
     if m is None:
         return post(pol.select_action(pre(x)))
     s = m["settings"]
     x = centre(x, m)
     if s["offsets"] and len(pol._action_queue) == 0:        # this call plans: its reading is the plan's reference
         memo["plan_state"] = x[OBS_STATE].detach().clone()
+    oc = s.get("outcome")
+    if oc:                                                  # after the plan's reference: that stays 6 readings
+        x[OBS_STATE] = with_outcome(x[OBS_STATE], oc["values"][m.get(TEST_KEY, TEST_LABEL)])
     act = post(pol.select_action(pre(x)))
     if s["offsets"]:
         act = to_absolute(act, memo["plan_state"], s["offsets"]["dims"])

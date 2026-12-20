@@ -326,5 +326,144 @@
       "step6": {"final_weights": 15, "running_average": 15},
       "baseline": {"final_weights": 28, "running_average": 25}
     }
+  },
+
+  "step6_second_seed_and_split_200": {
+    "source": "Runs act_teacher_v9s5b64_step6_seed3000 (S: step 6's data, weighting and recipe with training seed 3000 instead of 2000) and act_teacher_v7s5b64_seed3000 (the plain training with seed 3000, follow-up F1's plain-rate arm), each read from its own cool-down from its 20k save, both copies, at 50 and at 25 actions per plan. And two trainings with seed 2000 that each take one of step 6's two changes: act_teacher_v7s5b64_nearstalk_seed2000 (W: v7's 1,998 episodes with the windows near each close drawn three times as often) and act_teacher_v9s5b64_clips_seed2000 (C: the 1,998 episodes plus the 400 clips, every window drawn once). Trained and tested 2026-12-14 and 2026-12-15. Policy alone, heldout_v5 + heldout_v7. Logs: outputs/notes/2026-12-09_v9_rates/logs; notes outputs/notes/2026-12-09_v9_step6/README.md (not in the repo); numbers by outputs/notes/2026-12-14_v9_step9/paper_after14.py (functions of read_seed_split.py and read_step6.py). Near half = cut point x below 300 mm.",
+    "scenes": 200,
+    "bars_written_before_the_runs": "S (2026-12-14, before S trained): read at 50 actions per plan. Confirmed = the seed-3000 pair 10 or more above on both copies AND both pairs together (400 paired scenes per copy) 30 or more above with p below 0.05 on both; not confirmed = the seed-3000 pair below 5 above on either copy, or the two pairs together below 20 above on either; otherwise open. The same three rules give a second reading at 25; the verdict is the one at 50. The pooled numbers hold the pair whose reading made step 6 the best policy, so they lean toward confirmed by construction. W and C: step 6's own bar at 50 against the seed-2000 baseline (better = 15 or more above on both copies with p below 0.05 on at least one); at 25 no bar.",
+    "seed3000_baseline": {
+      "final_weights_at_50": {"success": 123, "first_list": 63, "second_list": 60, "near_half": "75 of 110", "far_half": "48 of 90", "every_fruit_in_the_crate": 111, "failed_never_cut": 36, "failed_cut_then_lost": 27, "failed_held_not_delivered": 14},
+      "running_average_at_50": {"success": 126, "first_list": 56, "second_list": 70, "near_half": "75 of 110", "far_half": "51 of 90", "every_fruit_in_the_crate": 120, "failed_never_cut": 34, "failed_cut_then_lost": 30, "failed_held_not_delivered": 10},
+      "final_weights_at_25": {"success": 141, "first_list": 72, "second_list": 69, "near_half": "87 of 110", "far_half": "54 of 90", "every_fruit_in_the_crate": 130, "failed_never_cut": 32, "failed_cut_then_lost": 18, "failed_held_not_delivered": 9},
+      "running_average_at_25": {"success": 142, "first_list": 73, "second_list": 69, "near_half": "86 of 110", "far_half": "56 of 90", "every_fruit_in_the_crate": 134, "failed_never_cut": 37, "failed_cut_then_lost": 19, "failed_held_not_delivered": 2}
+    },
+    "step6_seed3000": {
+      "final_weights_at_50": {"success": 141, "first_list": 72, "second_list": 69, "near_half": "86 of 110", "far_half": "55 of 90", "every_fruit_in_the_crate": 129, "failed_never_cut": 29, "failed_cut_then_lost": 22, "failed_held_not_delivered": 8, "against_the_seed3000_baseline": {"only_it": 39, "only_baseline": 21, "difference": 18, "p": 0.027}, "both_pairs_together": {"only_step6_recipe": 89, "only_baseline": 47, "difference": 42, "scenes": 400, "p": 0.0004}, "against_step6_seed2000": {"only_it": 30, "only_step6_seed2000": 34, "difference": -4, "p": 0.71}},
+      "running_average_at_50": {"success": 139, "first_list": 70, "second_list": 69, "near_half": "85 of 110", "far_half": "54 of 90", "every_fruit_in_the_crate": 123, "failed_never_cut": 29, "failed_cut_then_lost": 26, "failed_held_not_delivered": 6, "against_the_seed3000_baseline": {"only_it": 41, "only_baseline": 28, "difference": 13, "p": 0.15}, "both_pairs_together": {"only_step6_recipe": 91, "only_baseline": 53, "difference": 38, "scenes": 400, "p": 0.0019}, "against_step6_seed2000": {"only_it": 32, "only_step6_seed2000": 38, "difference": -6, "p": 0.55}},
+      "final_weights_at_25": {"success": 139, "first_list": 70, "second_list": 69, "near_half": "86 of 110", "far_half": "53 of 90", "every_fruit_in_the_crate": 125, "failed_never_cut": 28, "failed_cut_then_lost": 21, "failed_held_not_delivered": 12, "against_the_seed3000_baseline": {"only_it": 29, "only_baseline": 31, "difference": -2, "p": 0.9}, "both_pairs_together": {"only_step6_recipe": 72, "only_baseline": 52, "difference": 20, "scenes": 400, "p": 0.088}, "against_step6_seed2000": {"only_it": 22, "only_step6_seed2000": 40, "difference": -18, "p": 0.03}},
+      "running_average_at_25": {"success": 144, "first_list": 75, "second_list": 69, "near_half": "85 of 110", "far_half": "59 of 90", "every_fruit_in_the_crate": 134, "failed_never_cut": 28, "failed_cut_then_lost": 14, "failed_held_not_delivered": 14, "against_the_seed3000_baseline": {"only_it": 29, "only_baseline": 27, "difference": 2, "p": 0.89}, "both_pairs_together": {"only_step6_recipe": 64, "only_baseline": 54, "difference": 10, "scenes": 400, "p": 0.41}, "against_step6_seed2000": {"only_it": 26, "only_step6_seed2000": 36, "difference": -10, "p": 0.25}},
+      "by_the_bar_at_50": "CONFIRMED",
+      "by_the_bar_at_25": "NOT CONFIRMED"
+    },
+    "weighting_alone": {
+      "final_weights_at_50": {"success": 131, "first_list": 68, "second_list": 63, "near_half": "78 of 110", "far_half": "53 of 90", "every_fruit_in_the_crate": 121, "failed_never_cut": 36, "failed_cut_then_lost": 27, "failed_held_not_delivered": 6, "against_the_seed2000_baseline": {"only_it": 44, "only_baseline": 34, "difference": 10, "p": 0.31}, "against_step6": {"only_it": 26, "only_step6": 40, "difference": -14, "p": 0.11}},
+      "running_average_at_50": {"success": 128, "first_list": 65, "second_list": 63, "near_half": "77 of 110", "far_half": "51 of 90", "every_fruit_in_the_crate": 114, "failed_never_cut": 38, "failed_cut_then_lost": 27, "failed_held_not_delivered": 7, "against_the_seed2000_baseline": {"only_it": 37, "only_baseline": 29, "difference": 8, "p": 0.39}, "against_step6": {"only_it": 22, "only_step6": 39, "difference": -17, "p": 0.04}},
+      "final_weights_at_25": {"success": 143, "first_list": 76, "second_list": 67, "near_half": "89 of 110", "far_half": "54 of 90", "every_fruit_in_the_crate": 137, "failed_never_cut": 32, "failed_cut_then_lost": 12, "failed_held_not_delivered": 13, "against_the_seed2000_baseline": {"only_it": 36, "only_baseline": 28, "difference": 8, "p": 0.38}, "against_step6": {"only_it": 22, "only_step6": 36, "difference": -14, "p": 0.087}},
+      "running_average_at_25": {"success": 144, "first_list": 78, "second_list": 66, "near_half": "84 of 110", "far_half": "60 of 90", "every_fruit_in_the_crate": 134, "failed_never_cut": 25, "failed_cut_then_lost": 21, "failed_held_not_delivered": 10, "against_the_seed2000_baseline": {"only_it": 30, "only_baseline": 32, "difference": -2, "p": 0.9}, "against_step6": {"only_it": 22, "only_step6": 32, "difference": -10, "p": 0.22}},
+      "by_step6s_bar_at_50": "not told apart"
+    },
+    "clips_alone": {
+      "final_weights_at_50": {"success": 134, "first_list": 63, "second_list": 71, "near_half": "76 of 110", "far_half": "58 of 90", "every_fruit_in_the_crate": 126, "failed_never_cut": 33, "failed_cut_then_lost": 21, "failed_held_not_delivered": 12, "against_the_seed2000_baseline": {"only_it": 42, "only_baseline": 29, "difference": 13, "p": 0.15}, "against_step6": {"only_it": 26, "only_step6": 37, "difference": -11, "p": 0.21}},
+      "running_average_at_50": {"success": 137, "first_list": 63, "second_list": 74, "near_half": "84 of 110", "far_half": "53 of 90", "every_fruit_in_the_crate": 129, "failed_never_cut": 29, "failed_cut_then_lost": 20, "failed_held_not_delivered": 14, "against_the_seed2000_baseline": {"only_it": 48, "only_baseline": 31, "difference": 17, "p": 0.071}, "against_step6": {"only_it": 28, "only_step6": 36, "difference": -8, "p": 0.38}},
+      "final_weights_at_25": {"success": 144, "first_list": 71, "second_list": 73, "near_half": "84 of 110", "far_half": "60 of 90", "every_fruit_in_the_crate": 138, "failed_never_cut": 35, "failed_cut_then_lost": 13, "failed_held_not_delivered": 8, "against_the_seed2000_baseline": {"only_it": 35, "only_baseline": 26, "difference": 9, "p": 0.31}, "against_step6": {"only_it": 22, "only_step6": 35, "difference": -13, "p": 0.11}},
+      "running_average_at_25": {"success": 141, "first_list": 69, "second_list": 72, "near_half": "81 of 110", "far_half": "60 of 90", "every_fruit_in_the_crate": 129, "failed_never_cut": 28, "failed_cut_then_lost": 13, "failed_held_not_delivered": 18, "against_the_seed2000_baseline": {"only_it": 26, "only_baseline": 31, "difference": -5, "p": 0.6}, "against_step6": {"only_it": 19, "only_step6": 32, "difference": -13, "p": 0.092}},
+      "by_step6s_bar_at_50": "not told apart"
+    }
+  },
+
+  "step9_v9_laptop_seed2000_200": {
+    "source": "Run act_teacher_v9s5b64_step9_seed2000 (the plan's rank 9, first phase; trained 2026-12-15 and 2026-12-16): step 6's recipe, weighting and seed (2000) on step 6's 2,398 episodes plus 2,000 runs of the best policy (step 6's final weights at 25 actions per plan) on unused seeds, with one extra input number per sample, the mark: +1 when the run's cut worked, -1 when it did not, 0 when the mark is left out (30 % of the samples); every teacher episode is marked good. Read from its own cool-down from its 20k save, both copies, told good, at 25 and at 50 actions per plan; the final weights also told bad at 25, and told good on the 200 new scenes. Policy alone. Logs: outputs/notes/2026-12-09_v9_rates/logs; notes outputs/notes/2026-12-14_v9_step9/README.md (not in the repo); numbers by outputs/notes/2026-12-14_v9_step9/paper_after14.py (functions of read_step9.py).",
+    "scenes": 200,
+    "recording_copied_from_the_notes": {
+      "how": "counts of the 2,000 recorded runs and of the training set, copied from the notes (README.md of outputs/notes/2026-12-14_v9_step9), not recomputed here",
+      "runs": 2000,
+      "succeeded": 1302,
+      "jaw_never_cut": 366,
+      "cut_then_lost": 160,
+      "held_not_delivered": 172,
+      "marked_good": 1474,
+      "marked_bad": 526,
+      "frames_stored": 271597,
+      "window_stored_s": "3.0 s before the first close of the jaw and 1.5 s after",
+      "training_set_episodes": 4398,
+      "training_set_frames": 1273465,
+      "share_of_frames_from_the_runs": 0.213,
+      "episodes_marked_good": 3872,
+      "episodes_marked_bad": 526,
+      "share_of_draws_near_a_close": {"step6": 0.181, "step9": 0.242}
+    },
+    "bars_written_before_the_runs": "2026-12-14. Against step 6 at 25 actions per plan, told good, on the same 200 scenes: better (worse) = 15 or more above (below) on both copies with p below 0.05 on at least one; anything else = not told apart. The mark is read if the final weights told bad score 15 or more below told good with p below 0.05; not read if the two are less than 15 apart; otherwise unclear. The 200 new scenes and 50 actions per plan: no bar.",
+    "told_good": {
+      "final_weights_at_25": {"success": 149, "first_list": 80, "second_list": 69, "near_half": "86 of 110", "far_half": "63 of 90", "every_fruit_in_the_crate": 134, "failed_never_cut": 20, "failed_cut_then_lost": 13, "failed_held_not_delivered": 18, "against_step6_at_25": {"only_it": 20, "only_step6": 28, "difference": -8, "p": 0.31}, "against_step6_seed3000_at_25": {"only_it": 35, "only_step6_seed3000": 25, "difference": 10, "p": 0.25}},
+      "running_average_at_25": {"success": 143, "first_list": 74, "second_list": 69, "near_half": "84 of 110", "far_half": "59 of 90", "every_fruit_in_the_crate": 125, "failed_never_cut": 23, "failed_cut_then_lost": 15, "failed_held_not_delivered": 19, "against_step6_at_25": {"only_it": 18, "only_step6": 29, "difference": -11, "p": 0.14}, "against_step6_seed3000_at_25": {"only_it": 27, "only_step6_seed3000": 28, "difference": -1, "p": 1.0}},
+      "final_weights_at_50": {"success": 138, "first_list": 69, "second_list": 69, "near_half": "81 of 110", "far_half": "57 of 90", "every_fruit_in_the_crate": 126, "failed_never_cut": 27, "failed_cut_then_lost": 23, "failed_held_not_delivered": 12, "against_step6_at_50": {"only_it": 29, "only_step6": 36, "difference": -7, "p": 0.46}},
+      "running_average_at_50": {"success": 141, "first_list": 68, "second_list": 73, "near_half": "84 of 110", "far_half": "57 of 90", "every_fruit_in_the_crate": 127, "failed_never_cut": 25, "failed_cut_then_lost": 21, "failed_held_not_delivered": 13, "against_step6_at_50": {"only_it": 29, "only_step6": 33, "difference": -4, "p": 0.7}}
+    },
+    "told_bad": {
+      "final_weights_at_25": {"success": 142, "first_list": 77, "second_list": 65, "near_half": "87 of 110", "far_half": "55 of 90", "every_fruit_in_the_crate": 127, "failed_never_cut": 35, "failed_cut_then_lost": 5, "failed_held_not_delivered": 18, "told_good_against_told_bad": {"only_good": 18, "only_bad": 11, "difference": 7, "p": 0.26}}
+    },
+    "by_the_bar": "not told apart",
+    "the_mark": "NOT READ",
+    "new_scenes_heldout_v9": {
+      "step9_final_weights_at_25": {"success": 149, "near_half": "96 of 126", "far_half": "53 of 74", "every_fruit_in_the_crate": 139, "failed_never_cut": 25, "failed_cut_then_lost": 9, "failed_held_not_delivered": 17},
+      "against_step6": {"only_step9": 32, "only_step6": 28, "difference": 4, "p": 0.7},
+      "against_the_baseline": {"only_step9": 45, "only_baseline": 22, "difference": 23, "p": 0.0067}
+    }
+  },
+
+  "seven_trainings_from_cooldowns_200": {
+    "source": "The seven trainings since the baseline, each with the baseline's recipe and read from a cool-down on the same 200 scenes. Each pair is [final weights, running average]. Same logs and script as the two blocks above.",
+    "rows": [
+      {"training": "the baseline", "seed": 2000, "adds": "", "at_50": [121, 120], "at_25": [135, 146]},
+      {"training": "the baseline", "seed": 3000, "adds": "", "at_50": [123, 126], "at_25": [141, 142]},
+      {"training": "the weighting alone", "seed": 2000, "adds": "windows near a close drawn three times as often", "at_50": [131, 128], "at_25": [143, 144]},
+      {"training": "the clips alone", "seed": 2000, "adds": "the 400 clips", "at_50": [134, 137], "at_25": [144, 141]},
+      {"training": "step 6", "seed": 2000, "adds": "the clips and the weighting", "at_50": [145, 145], "at_25": [157, 154]},
+      {"training": "step 6 again", "seed": 3000, "adds": "the clips and the weighting", "at_50": [141, 139], "at_25": [139, 144]},
+      {"training": "step 9", "seed": 2000, "adds": "the clips, the weighting, 2,000 of the policy's own runs and the mark", "at_50": [138, 141], "at_25": [149, 143]}
+    ]
+  },
+
+  "failed_scenes_by_where_the_truss_ended": {
+    "source": "The per-scene logs of the 32 tests of the baseline, step 6, S, W, C and step 9 (outputs/notes/2026-12-09_v9_rates/logs), split by outputs/notes/2026-12-12_v9_stageC/bucket_split.py (2026-12-18; called here by outputs/notes/2026-12-14_v9_step9/paper_after14.py). A failed scene is one of three kinds: the jaw never cut; the truss was cut and no part of it ended in the crate; the truss was cut, part of it ended in the crate and a fruit was off. A re-pick could only turn the second kind into a success, and only when no fruit was off and nothing else was cut.",
+    "final_weights_at_25": {
+      "baseline_old_lists": {"failed": 65, "never_cut": 37, "cut_no_part_in_the_crate": 13, "of_those_no_fruit_off_and_nothing_else_cut": 11, "cut_part_in_the_crate_a_fruit_off": 15, "of_those_only_the_targets_own_fruit": 13, "of_those_every_fruit_inside_the_crate": 9, "old_bucket_held_not_delivered": 11, "of_those_part_in_the_crate_a_fruit_off": 10, "of_those_no_part_in_the_crate": 1},
+      "step6_the_best_policy_old_lists": {"failed": 43, "never_cut": 18, "cut_no_part_in_the_crate": 6, "of_those_no_fruit_off_and_nothing_else_cut": 5, "cut_part_in_the_crate_a_fruit_off": 19, "of_those_only_the_targets_own_fruit": 14, "of_those_every_fruit_inside_the_crate": 9, "old_bucket_held_not_delivered": 17, "of_those_part_in_the_crate_a_fruit_off": 17, "of_those_no_part_in_the_crate": 0},
+      "step9_old_lists": {"failed": 51, "never_cut": 20, "cut_no_part_in_the_crate": 12, "of_those_no_fruit_off_and_nothing_else_cut": 8, "cut_part_in_the_crate_a_fruit_off": 19, "of_those_only_the_targets_own_fruit": 15, "of_those_every_fruit_inside_the_crate": 8, "old_bucket_held_not_delivered": 18, "of_those_part_in_the_crate_a_fruit_off": 17, "of_those_no_part_in_the_crate": 1},
+      "baseline_new_list": {"failed": 74, "never_cut": 55, "cut_no_part_in_the_crate": 9, "of_those_no_fruit_off_and_nothing_else_cut": 7, "cut_part_in_the_crate_a_fruit_off": 10, "of_those_only_the_targets_own_fruit": 5, "of_those_every_fruit_inside_the_crate": 5, "old_bucket_held_not_delivered": 5, "of_those_part_in_the_crate_a_fruit_off": 4, "of_those_no_part_in_the_crate": 1},
+      "step6_the_best_policy_new_list": {"failed": 55, "never_cut": 28, "cut_no_part_in_the_crate": 17, "of_those_no_fruit_off_and_nothing_else_cut": 12, "cut_part_in_the_crate_a_fruit_off": 10, "of_those_only_the_targets_own_fruit": 7, "of_those_every_fruit_inside_the_crate": 3, "old_bucket_held_not_delivered": 8, "of_those_part_in_the_crate_a_fruit_off": 8, "of_those_no_part_in_the_crate": 0},
+      "step9_new_list": {"failed": 51, "never_cut": 25, "cut_no_part_in_the_crate": 10, "of_those_no_fruit_off_and_nothing_else_cut": 10, "cut_part_in_the_crate_a_fruit_off": 16, "of_those_only_the_targets_own_fruit": 11, "of_those_every_fruit_inside_the_crate": 6, "old_bucket_held_not_delivered": 17, "of_those_part_in_the_crate_a_fruit_off": 15, "of_those_no_part_in_the_crate": 2}
+    },
+    "over_all_32_tests": {"held_not_delivered": 362, "of_those_part_in_the_crate_a_fruit_off": 314, "of_those_no_part_in_the_crate": 48, "cut_no_part_in_the_crate": 560, "of_those_left_the_jaw_within_half_a_second_of_the_cut": 460},
+    "what_a_repick_could_win_of_200_old_lists": {
+      "at_25_actions_per_plan": [5, 17],
+      "at_50_actions_per_plan": [13, 33]
+    }
+  },
+
+  "forced_drops_reach_and_the_unchanged_teacher": {
+    "source": "Stage C of the v9 plan (the re-pick), measured 2026-12-18 with the scripted teacher and no policy. Each of the 100 scenes of the second test list was played twice with a forced drop (the cut truss slips out of a jaw that stays shut: sim/drop_injector.py), once at the cut and once in the carry. Reach = the teacher's own cut-leg test and route, on the truss where it lay (outputs/notes/2026-12-12_v9_stageC/reach_live.py). Re-pick = the unchanged teacher, given the fallen truss as its target, its first plan played once, on the 81 landings within reach when hanging trusses may be pushed aside (repick_probe.py); a re-pick counts by the test's own success rule. The 119 landings out of reach count as not re-picked: a sample of 24 of them gave no plan. Counted by outputs/notes/2026-12-12_v9_stageC/paper_stageC.py with the readers' own functions (the notes are not in the repo). \"Part of the truss in the crate\" is the test's rule (some part inside, not every fruit inside).",
+    "scenes": 100,
+    "forced_drops": 200,
+    "rows": [
+      {"forced_drop": "at the cut", "where_the_truss_lay": "under the row, at its anchor rail", "landings": 59, "within_reach_keeping_clear_of_hanging_trusses": 25, "brushing_them_allowed": 28, "pushing_them_allowed": 29, "a_plan_found": 16, "in_the_jaw_after_the_retreat": 13, "part_in_the_crate": 13, "re_picked": 11},
+      {"forced_drop": "at the cut", "where_the_truss_lay": "beyond the row", "landings": 34, "within_reach_keeping_clear_of_hanging_trusses": 22, "brushing_them_allowed": 27, "pushing_them_allowed": 29, "a_plan_found": 9, "in_the_jaw_after_the_retreat": 6, "part_in_the_crate": 6, "re_picked": 5},
+      {"forced_drop": "at the cut", "where_the_truss_lay": "aisle floor", "landings": 6, "within_reach_keeping_clear_of_hanging_trusses": 2, "brushing_them_allowed": 2, "pushing_them_allowed": 2, "a_plan_found": 1, "in_the_jaw_after_the_retreat": 1, "part_in_the_crate": 1, "re_picked": 1},
+      {"forced_drop": "at the cut", "where_the_truss_lay": "part of the truss in the crate", "landings": 1, "within_reach_keeping_clear_of_hanging_trusses": 0, "brushing_them_allowed": 0, "pushing_them_allowed": 0, "a_plan_found": 0, "in_the_jaw_after_the_retreat": 0, "part_in_the_crate": 0, "re_picked": 0},
+      {"forced_drop": "at the cut", "where_the_truss_lay": "all", "landings": 100, "within_reach_keeping_clear_of_hanging_trusses": 49, "brushing_them_allowed": 57, "pushing_them_allowed": 60, "a_plan_found": 26, "in_the_jaw_after_the_retreat": 20, "part_in_the_crate": 20, "re_picked": 17},
+      {"forced_drop": "in the carry", "where_the_truss_lay": "under the row", "landings": 3, "within_reach_keeping_clear_of_hanging_trusses": 1, "brushing_them_allowed": 1, "pushing_them_allowed": 1, "a_plan_found": 1, "in_the_jaw_after_the_retreat": 1, "part_in_the_crate": 1, "re_picked": 1},
+      {"forced_drop": "in the carry", "where_the_truss_lay": "beyond the row", "landings": 9, "within_reach_keeping_clear_of_hanging_trusses": 4, "brushing_them_allowed": 4, "pushing_them_allowed": 4, "a_plan_found": 0, "in_the_jaw_after_the_retreat": 0, "part_in_the_crate": 0, "re_picked": 0},
+      {"forced_drop": "in the carry", "where_the_truss_lay": "aisle floor", "landings": 78, "within_reach_keeping_clear_of_hanging_trusses": 12, "brushing_them_allowed": 13, "pushing_them_allowed": 16, "a_plan_found": 8, "in_the_jaw_after_the_retreat": 7, "part_in_the_crate": 7, "re_picked": 6},
+      {"forced_drop": "in the carry", "where_the_truss_lay": "part of the truss in the crate", "landings": 10, "within_reach_keeping_clear_of_hanging_trusses": 0, "brushing_them_allowed": 0, "pushing_them_allowed": 0, "a_plan_found": 0, "in_the_jaw_after_the_retreat": 0, "part_in_the_crate": 0, "re_picked": 0},
+      {"forced_drop": "in the carry", "where_the_truss_lay": "all", "landings": 100, "within_reach_keeping_clear_of_hanging_trusses": 17, "brushing_them_allowed": 18, "pushing_them_allowed": 21, "a_plan_found": 9, "in_the_jaw_after_the_retreat": 8, "part_in_the_crate": 8, "re_picked": 7}
+    ],
+    "in_the_injectors_mix_four_in_five_at_the_cut_of_100": {"within_reach_keeping_clear_of_hanging_trusses": 42.6, "brushing_them_allowed": 49.2, "pushing_them_allowed": 52.2, "re_picked": 15.0},
+    "copied_from_the_readings": {
+      "how": "numbers the text quotes, copied from the readers' saved output in the same notes folder (repick_probe_rest46/reading.txt and reading_with_the_teacher.txt, 2026-12-18), not recomputed here",
+      "unchanged_teacher": {"landings_within_reach": 81, "a_plan_found": 35, "carried_to_the_crate": 28, "re_picked": 24, "no_plan": 46, "plays_where_the_jaw_closed_without_clamping": 6, "clamped": 29, "carried_trusses_that_lost_fruit_in_the_re_pick": 3},
+      "what_if_the_truss_in_hand_may_touch_the_floor": {"landings": 46, "a_plan_found": 2, "re_picked": 0},
+      "what_if_the_clearance_rule_dropped_for_what_the_truss_lay_on": {"landings": 46, "a_plan_found": 30, "search_ended_without_a_plan": 9, "search_unfinished_at_300_s": 7, "clamped": 22, "carried_to_the_crate": 21, "re_picked": 5, "carried_trusses_that_lost_fruit": 16, "fruit_lost": 28, "fruit_lost_in_the_retreat": 12, "fruit_lost_in_the_carry": 16, "at_the_row": {"landings": 37, "a_plan_found": 29}, "aisle_floor": {"landings": 9, "a_plan_found": 1}, "plays_where_the_jaw_closed_without_clamping": 8}
+    }
+  },
+
+  "harvest_time_and_stage_d_2026-12-20": {
+    "source": "Harvest time: the best policy's per-scene test logs (outputs/notes/2026-12-09_v9_rates/logs/step6_cool20k_final_n25 and fresh200_step6_final_n25), read by outputs/notes/2026-12-20_closeout/paper_closeout_2026-12-20.py (the same as landing_times.py there). t_crate = simulator seconds from the start of a scene to the first frame with every fruit of the truss inside the crate; aim_cut.t = the last frame before the cut; a success with only part of the truss in the crate has no t_crate. Stage D: outputs/notes/2026-12-19_v9_stageD/counts_2026-12-19.md (counts.py) and dp_sizes_2026-12-19.json (dp_sizes.py).",
+    "harvest_time_s": {
+      "old_lists": {"scenes": 200, "successes": 157, "with_a_landing_time": 148, "median": 13.1, "p10": 11.3, "p90": 19.0, "fastest": 9.3, "slowest": 38.6, "cut_median": 5.3, "carry_median": 7.5, "slow_20s_or_more": 14, "slow_closed_again": 6, "teacher_stepped_in": 0},
+      "new_list": {"scenes": 200, "successes": 145, "with_a_landing_time": 137, "median": 13.2, "p10": 11.7, "p90": 19.0, "fastest": 10.0, "slowest": 39.4, "cut_median": 5.5, "carry_median": 7.5, "slow_20s_or_more": 11, "slow_closed_again": 6, "teacher_stepped_in": 0}
+    },
+    "correction_at_the_close_at_most_of_200": {"old_lists": 8, "new_list": 21},
+    "diffusion_policy_default_size_weights": 293031014
   }
 }
