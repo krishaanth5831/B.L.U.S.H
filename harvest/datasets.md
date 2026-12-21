@@ -4,23 +4,28 @@
 > just do the final housekeeping delete all redundant files, and upload whatever needs to be uploaded to the drive then
 > make sure to document everything and organize the drive and then we are done with doing blush on the so101 for now
 > and i will pick back up when it feels like its needed". The Hub holds nothing of B.L.U.S.H. Everything is under
-> `MyDrive/01 Robotics data (Vinea)/` (its `README.txt` has the same table), and each laptop copy is deleted only after
-> its Drive copy has been read back from Drive and checked by sha256 (reports in `Checksums/`; the record of the
-> close-out is `outputs/notes/2026-12-20_closeout/README.md`).
+> `MyDrive/01 Robotics data (Vinea)/`: its `README - start here (2026-12-20).txt` says what is where (the older
+> `README.txt` lists the paths of the 2026-12-03 reorganisation). The laptop copies were deleted on 2026-12-20, each
+> only after Colab had checked its Drive copy: the report `Checksums/drive_transfer_2026-12-20_round4/REPORT.json`
+> passed all 165 files of the last upload by sha256 and all 563 older Drive copies the deletions relied on (236 read
+> back by sha256 again, 327 found at their exact size; each had been read back by sha256 by the round that sent it),
+> none failed. The record of the close-out is `outputs/notes/2026-12-20_closeout/README.md`. The dated sections
+> further down are the record of earlier days; where they say what the laptop holds, this table replaces them.
 >
 > | What | On Drive | On the laptop |
 > |---|---|---|
 > | **The best policy**: v9 step 6, seed 2000, the cool-down's final weights. Play it with `--n-action-steps 25` (its config says 100): 157 of 200 on heldout_v5 + heldout_v7, 145 of 200 on `sim/heldout_v9.jsonl`; a harvest takes a median 13 s of simulator time (start to truss in the crate) | `Policies/blush_act_teacher_v9s5b64_step6_seed2000_cool20k/BEST POLICY - final weights at 10000 updates (play at 25 actions per plan)/` (the plain files, 2026-12-20), and the whole run as a tar in the same folder (2026-12-15) | kept: `outputs/keep/act_teacher_v9s5b64_step6_seed2000_cool20k_010000_final/` |
-> | Every other training run, v3 to v9 step 9 | `Policies/blush_act_teacher_<run>/`, one tar per run (2026-12-03 to 2026-12-19) | deleted once read back |
+> | Every other training run, v3 to v9 step 9 | `Policies/blush_act_teacher_<run>/`, one tar per run (2026-12-03 to 2026-12-19) | deleted (step 9's two runs on 2026-12-20, with the best policy's run folder; its final weights stay in `outputs/keep/`) |
 > | `blush_sim_teacher_v7_s5` (1,998 episodes, 320x240) | `Datasets/blush_sim_teacher_v7_s5/`, whole (from the Hub, 2026-12-12; equal to the laptop's copy file by file) | `meta/` only (the tests read it) |
 > | `blush_sim_teacher_v8_s5` (2,334 episodes, the merged v8 set) | `Datasets/blush_sim_teacher_v8_s5/`, whole (2026-12-06; equal file by file) | `meta/` only |
 > | `blush_sim_teacher_v9_s5`, the best policy's training set (v7_s5 + the 400 reset clips, 2,398 episodes) | `Datasets/blush_sim_teacher_v9_s5/`: the 15 files no other folder holds, and `RESTORE.json` | `meta/` only |
 > | `blush_sim_teacher_v9_policy_v1_s5`, step 9's training set (v9_s5 + 2,000 of the best policy's runs, 4,398 episodes) | `Datasets/blush_sim_teacher_v9_policy_v1_s5/`: 58 files and `RESTORE.json` | `meta/` only |
-> | The 400 reset clips of step 6, in 16 parts | `Datasets/blush_sim_teacher_v9_reset (640x480, ...)` (2026-12-20) and `..._reset_s5 (320x240, ...)` (2026-12-19), tars | deleted once read back |
-> | Step 9's recording, 2,000 runs of the best policy, in 40 parts | `Datasets/blush_sim_policy_v1 (640x480, ...)` and `..._s5 (320x240, ...)`, tars (2026-12-19) | deleted once read back |
-> | The two v8 DAgger rounds at 320x240 (640x480 on Drive since 2026-12-03) | `Datasets/blush_sim_teacher_v8s5_straight (...)` and `..._v8s5_dagger (...)`, tars (2026-12-20) | deleted once read back |
-> | Notes and logs, `outputs/notes/` | `Logs and outputs/blush_notes_2026-12-14/`, `..._2026-12-17_step9/` and `..._2026-12-20_final/`, a tar per notes folder | the `.md` files |
-> | The rest of `outputs/`, `~/.cache/blush_sim/`, `runs/`, the YOLO training data | `Logs and outputs/blush_outputs_2026-12-20/`, tars | deleted once read back |
+> | The 400 reset clips of step 6, in 16 parts | `Datasets/blush_sim_teacher_v9_reset (640x480, ...)` (2026-12-20) and `..._reset_s5 (320x240, ...)` (2026-12-19), tars | deleted 2026-12-20 |
+> | Step 9's recording, 2,000 runs of the best policy, in 40 parts | `Datasets/blush_sim_policy_v1 (640x480, ...)` and `..._s5 (320x240, ...)`, tars (2026-12-19) | deleted 2026-12-20 |
+> | The two v8 DAgger rounds at 320x240 (640x480 on Drive since 2026-12-03) | `Datasets/blush_sim_teacher_v8s5_straight (...)` and `..._v8s5_dagger (...)`, tars (2026-12-20) | deleted 2026-12-20 |
+> | Notes and logs, `outputs/notes/` | `Logs and outputs/blush_notes_2026-12-14/`, `..._2026-12-17_step9/` and `..._2026-12-20_final/`, a tar per notes folder | the write-ups (`.md`) of 32 of the 33 folders (`2026-11-29_drop_autopsy` keeps none); the scripts and tables (`.py`, `.sh`, `.txt`, `.json`, `.csv`) of `2026-12-01_v7_failures`, `2026-12-08_v9_stageA` and every folder from 9 December on (10 folders); 8 small logs of the rates folder (written minutes before their older Drive copy was made, so that copy could not be shown equal). Deleted: everything but the `.md` of the other 23 folders on 2026-12-15, the data and log files of the 10 on 2026-12-20 |
+> | The rest of `outputs/`, `~/.cache/blush_sim/` | `Logs and outputs/blush_outputs_2026-12-20/`, tars | deleted 2026-12-20 |
+> | `runs/`, the YOLO training data and the other files of this repo that git does not hold | `Logs and outputs/blush_outputs_2026-12-20/repo_files_not_in_git.tar.gz` | kept (Drive has a copy) |
 >
 > **Rebuilding v9_s5 or step 9's set.** Where Drive is mounted (Colab):
 > `python sim/scripts/restore_dataset_from_drive.py --drive /content/drive/MyDrive --dataset blush_sim_teacher_v9_s5 --out /content/blush_sim_teacher_v9_s5`.

@@ -52,8 +52,12 @@ Where things stood on 2026-12-20, when K7 paused the work:
   close (at most 8 of 200 scenes to win on the old lists and 21 on the new list). No re-pick is built (K7,
   2026-12-19).
 - **The data is on Google Drive**, not on the laptop: [`harvest/datasets.md`](harvest/datasets.md) has the table and
-  the command that rebuilds a dataset from Drive. The laptop keeps the best policy, each dataset's `meta/` and the
-  notes' `.md` files.
+  the command that rebuilds a dataset from Drive. Since 2026-12-20 the laptop keeps only the best policy
+  (`outputs/keep/`), each dataset's `meta/`, the notes' write-ups (and the scripts of 10 of the 33 notes folders),
+  `runs/` and the files git holds; the
+  rest was deleted only after Colab had checked its Drive copy. The one-scene command above, run with
+  `--headless` on the processor, gave the same result before and after the deletions (success, truss in the crate at
+  12.3 s).
 - Nothing trains, records or runs on Colab or Kaggle without K7's go.
 
 ## Setup
